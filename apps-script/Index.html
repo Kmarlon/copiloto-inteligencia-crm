@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carmel Inteligência CRM</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --primary: #0f4c5c;
+      --primary-fg: #ffffff;
+      --success: #16a34a;
+      --warn: #b45309;
+      --err: #dc2626;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header-inner, main {
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 8px;
+      background: var(--primary); color: var(--primary-fg);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; border: 1px solid var(--border); background: var(--bg);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+    main {
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .hidden { display: none !important; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 12px;
+      cursor: pointer; color: var(--fg); transition: border-color .15s;
+    }
+    .chip:hover { border-color: var(--primary); }
+    .thread { display: flex; flex-direction: column; gap: 16px; flex: 1; }
+    .user-msg-wrap { display: flex; justify-content: flex-end; }
+    .user-msg {
+      background: var(--primary); color: var(--primary-fg);
+      padding: 10px 14px; border-radius: 14px 14px 4px 14px;
+      max-width: 78%; font-size: 14px;
+    }
+    .user-msg small { display: block; opacity: .8; font-size: 11px; margin-bottom: 3px; }
+    .bot-msg {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px 14px 14px 4px; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .bot-summary { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+    .table-box {
+      border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    }
+    .table-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 12px; background: var(--bg);
+      border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted);
+    }
+    .btn {
+      padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--card); color: var(--fg);
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--primary); color: var(--primary-fg); border-color: var(--primary);
+    }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .sql-pre {
+      margin: 0; padding: 12px; background: var(--code-bg);
+      border-bottom: 1px solid var(--border); overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td {
+      padding: 8px 12px; text-align: left; white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+    th { background: var(--bg); color: var(--muted); font-weight: 600; }
+    .composer {
+      position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 12px;
+    }
+    .composer form {
+      display: flex; gap: 8px; background: var(--card);
+      border: 1px solid var(--border); border-radius: 12px; padding: 8px;
+    }
+    .composer input {
+      flex: 1; border: none; outline: none; font-size: 14px;
+      padding: 6px 8px; background: transparent; color: var(--fg);
+    }
+    .status-note {
+      margin-top: 6px; font-size: 11px; color: var(--muted);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+    .error-box {
+      border: 1px solid var(--err); color: var(--err);
+      background: #fef2f2; padding: 12px; border-radius: 10px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="logo">CI</div>
+        <div>
+          <h1>Carmel Inteligência CRM</h1>
+          <p>Consulta analítica Gemini • Base OHIP &amp; Simphony (crm_opera)</p>
+        </div>
+      </div>
+      <div id="userBadge" class="badge">
+        <span class="dot"></span>
+        <span>Verificando conta Google Workspace...</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="blockedView" class="card hidden" style="max-width:520px;margin:48px auto;text-align:center;">
+      <h2 style="margin-top:0;font-size:18px;color:var(--err);">Acesso Restrito</h2>
+      <p id="blockedMessage" style="font-size:13px;color:var(--muted);line-height:1.5;"></p>
+      <p style="font-size:12px;color:var(--muted);">
+        Solicite à TI / Dados a inclusão do seu e-mail corporativo em <code>crm_opera.cfg_copilot_usuarios</code>.
+      </p>
+    </section>
+
+    <section id="appView" class="hidden" style="display:flex;flex-direction:column;gap:16px;flex:1;">
+      <div class="chips">
+        <button class="chip" onclick="sendPreset('Quais hóspedes recorrentes (>2 check-outs) utilizaram a Escola de Kite em Cumbuco?')">
+          Hóspedes recorrentes • Escola de Kite (Cumbuco)
+        </button>
+        <button class="chip" onclick="sendPreset('Quais os Top 10 itens de A&B do Simphony mais consumidos no Carmel Taíba?')">
+          Top 10 itens Simphony (Taíba)
+        </button>
+        <button class="chip" onclick="sendPreset('Qual a receita e o ticket médio por canal de compra nos últimos 90 dias?')">
+          Receita e ticket médio por canal (90 dias)
+        </button>
+        <button class="chip" onclick="sendPreset('Qual a taxa de utilização de SPA por resort neste ano?')">
+          Taxa de utilização de SPA por resort
+        </button>
+      </div>
+
+      <div id="thread" class="thread"></div>
+
+      <div class="composer">
+        <form id="askForm" onsubmit="handleSubmit(event)">
+          <input id="questionInput" type="text" placeholder="Digite sua pergunta sobre hóspedes, reservas, recorrência, SPA, Kite ou A&amp;B..." autocomplete="off" />
+          <button id="submitBtn" type="submit" class="btn btn-primary">Consultar</button>
+        </form>
+        <div class="status-note">
+          <span>Consultas auditadas por e-mail corporativo • Limite de 200 linhas</span>
+          <span>Somente Leitura (crm_opera)</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentUser = null;
+    const historyItems = [];
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function init() {
+      google.script.run
+        .withSuccessHandler(function(access) {
+          currentUser = access;
+          const badge = document.getElementById('userBadge');
+          if (!access.authorized) {
+            badge.innerHTML = '<span style="color:var(--err);font-weight:600;">' + escapeHtml(access.email) + ' • Não autorizado</span>';
+            document.getElementById('blockedMessage').textContent =
+              (access.reason || 'Conta não autorizada.') + ' (' + access.email + ')';
+            document.getElementById('blockedView').classList.remove('hidden');
+            return;
+          }
+          const piiLabel = access.pode_ver_pii ? 'PII liberado' : 'Sem PII (LGPD)';
+          badge.innerHTML = '<span class="dot"></span><span>' + escapeHtml(access.email) + ' • ' + piiLabel + '</span>';
+          document.getElementById('appView').classList.remove('hidden');
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById('blockedMessage').textContent = err.message || String(err);
+          document.getElementById('blockedView').classList.remove('hidden');
+        })
+        .getCurrentUserAccess();
+    }
+
+    function sendPreset(text) {
+      document.getElementById('questionInput').value = text;
+      submitQuestion(text);
+    }
+
+    function handleSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('questionInput');
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = '';
+      submitQuestion(q);
+    }
+
+    function submitQuestion(question) {
+      const btn = document.getElementById('submitBtn');
+      const thread = document.getElementById('thread');
+      btn.disabled = true;
+
+      const userHtml = `
+        <div class="user-msg-wrap">
+          <div class="user-msg">
+            <small>${escapeHtml(currentUser.email)}</small>
+            ${escapeHtml(question)}
+          </div>
+        </div>
+      `;
+      thread.insertAdjacentHTML('beforeend', userHtml);
+
+      const loaderId = 'loader-' + Date.now();
+      thread.insertAdjacentHTML(
+        'beforeend',
+        `<div id="${loaderId}" class="card" style="font-size:13px;color:var(--muted);">Consultando Gemini e executando SQL somente-leitura em crm_opera...</div>`
+      );
+      window.scrollTo(0, document.body.scrollHeight);
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          const loader = document.getElementById(loaderId);
+          if (loader) loader.remove();
+          btn.disabled = false;
+
+          const idx = historyItems.push(res) - 1;
+          thread.insertAdjacentHTML('beforeend', renderResponseCard(res, idx));
+          window.scrollTo(0, document.body.scrollHeight);
+        })
+        .withFailureHandler(function(err) {
+          const loader = document.getElementById(loaderId);
+          if (loader) loader.remove();
+          btn.disabled = false;
+          thread.insertAdjacentHTML(
+            'beforeend',
+            `<div class="error-box">${escapeHtml(err.message || String(err))}</div>`
+          );
+          window.scrollTo(0, document.body.scrollHeight);
+        })
+        .askCopilot(question);
+    }
+
+    function renderResponseCard(res, idx) {
+      let tableHtml = '';
+      if (res.columns && res.columns.length > 0) {
+        const hiddenNote = res.hidden_pii_columns && res.hidden_pii_columns.length > 0
+          ? ` • <span style="color:var(--warn);">${res.hidden_pii_columns.length} coluna(s) PII ocultada(s)</span>`
+          : '';
+        tableHtml = `
+          <div class="table-box">
+            <div class="table-bar">
+              <div>${res.row_count} registro(s) • ${res.latency_ms} ms${hiddenNote}</div>
+              <div style="display:flex;gap:8px;">
+                ${res.sql ? `<button class="btn" onclick="toggleSql(${idx})">Ver SQL</button>` : ''}
+                <button class="btn btn-primary" onclick="downloadCsv(${idx})">Baixar CSV</button>
+              </div>
+            </div>
+            ${res.sql ? `<pre id="sql-${idx}" class="sql-pre hidden">${escapeHtml(res.sql)}</pre>` : ''}
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>${res.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
+                </thead>
+                <tbody>
+                  ${res.rows.map(r => `<tr>${res.columns.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="bot-msg">
+          <p class="bot-summary">${escapeHtml(res.summary)}</p>
+          ${tableHtml}
+        </div>
+      `;
+    }
+
+    function toggleSql(idx) {
+      const el = document.getElementById('sql-' + idx);
+      if (el) el.classList.toggle('hidden');
+    }
+
+    function downloadCsv(idx) {
+      const res = historyItems[idx];
+      if (!res || !res.columns) return;
+      const header = res.columns.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';');
+      const lines = res.rows.map(r =>
+        res.columns.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(';')
+      );
+      const csv = '\uFEFF' + [header].concat(lines).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `carmel_crm_${idx + 1}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    window.addEventListener('load', init);
+  </script>
+</body>
+</html>

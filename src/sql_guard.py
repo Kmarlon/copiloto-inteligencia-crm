@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from src.semantic_layer import (
+    ALLOWED_RELATIONS,
+    PII_COLUMN_NAMES,
+    SENSITIVE_FOR_LLM_COLUMNS,
+)
+
+
+class SQLValidationError(ValueError):
+    """Erro levantado quando o SQL gerado não passa nas travas de segurança."""
+
+
+_FORBIDDEN_KEYWORDS_RE = re.compile(
+    r"\b("
+    r"insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|"
+    r"execute|call|do|set|reset|vacuum|analyze|cluster|reindex|lock|"
+    r"merge|replace|comment|security|listen|notify|prepare|deallocate|"
+    r"pg_sleep|pg_terminate_backend|pg_cancel_backend|pg_read_file|"
+    r"pg_ls_dir|dblink|lo_import|lo_export"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_FORBIDDEN_SCHEMAS_RE = re.compile(
+    r"\b("
+    r"crm_staging|pg_catalog|information_schema|pg_toast|pg_temp|"
+    r"cfg_copilot_usuarios|copilot_audit_log"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_FROM_JOIN_RE = re.compile(
+    r"\b(?:from|join)\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)",
+    re.IGNORECASE,
+)
+
+_LIMIT_RE = re.compile(r"\blimit\s+(\d+)\b", re.IGNORECASE)
+
+
+def _strip_markdown_fences(sql: str) -> str:
+    cleaned = sql.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    return cleaned.strip()
+
+
+def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
+    """
+    Valida estritamente um comando SQL gerado pela IA antes de enviá-lo ao Postgres.
+    Garante:
+    - Comando único (sem `;` interno) e sem comentários SQL (`--`, `/*`).
+    - Apenas `SELECT` ou `WITH ... SELECT`.
+    - Zero palavras-chave DDL/DML/administrativas.
+    - Apenas tabelas/views explicitamente autorizadas em `crm_opera`.
+    - `LIMIT` obrigatório <= `max_rows`.
+    """
+    if not raw_sql or not raw_sql.strip():
+        raise SQLValidationError("Consulta SQL vazia.")
+
+    sql = _strip_markdown_fences(raw_sql)
+
+    # Remove no máximo um ponto-e-vírgula final
+    if sql.endswith(";"):
+        sql = sql[:-1].rstrip()
+
+    if ";" in sql:
+        raise SQLValidationError("Múltiplos comandos SQL não são permitidos.")
+
+    if "--" in sql or "/*" in sql or "*/" in sql:
+        raise SQLValidationError("Comentários SQL não são permitidos por política de segurança.")
+
+    first_token = sql.split(None, 1)[0].upper()
+    if first_token not in {"SELECT", "WITH"}:
+        raise SQLValidationError("Apenas consultas de leitura (SELECT / WITH) são permitidas.")
+
+    # Remove literais entre aspas simples para checagem de palavras-chave sem falsos positivos
+    sql_without_strings = re.sub(r"'(?:''|[^'])*'", "''", sql)
+
+    forbidden_kw = _FORBIDDEN_KEYWORDS_RE.search(sql_without_strings)
+    if forbidden_kw:
+        raise SQLValidationError(
+            f"Comando/função não permitida detectada no SQL: '{forbidden_kw.group(1)}'."
+        )
+
+    forbidden_schema = _FORBIDDEN_SCHEMAS_RE.search(sql_without_strings)
+    if forbidden_schema:
+        raise SQLValidationError(
+            f"Acesso ao objeto/schema '{forbidden_schema.group(1)}' é proibido."
+        )
+
+    # Extrai nomes de CTEs (WITH nome AS (...)) para não confundir com nomes de tabela
+    cte_names = {
+        m.group(1).lower()
+        for m in re.finditer(r"(?:\bwith|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", sql_without_strings, re.IGNORECASE)
+    }
+
+    referenced_relations = [m.group(1).lower() for m in _FROM_JOIN_RE.finditer(sql_without_strings)]
+    if not referenced_relations:
+        raise SQLValidationError("A consulta precisa referenciar ao menos uma view/tabela de crm_opera.")
+
+    for rel in referenced_relations:
+        if rel in cte_names:
+            continue
+        # Ignora palavras reservadas de subqueries como FROM (SELECT ...)
+        if rel in {"lateral", "unnest", "generate_series"}:
+            continue
+        normalized = rel if "." in rel else f"crm_opera.{rel}"
+        if normalized not in ALLOWED_RELATIONS:
+            raise SQLValidationError(
+                f"Tabela/view '{rel}' não está autorizada para consulta no assistente."
+            )
+
+    # Garante LIMIT <= max_rows
+    limit_matches = list(_LIMIT_RE.finditer(sql_without_strings))
+    if not limit_matches:
+        sql = f"{sql}\nLIMIT {max_rows}"
+    else:
+        last_limit = int(limit_matches[-1].group(1))
+        if last_limit > max_rows:
+            # Substitui apenas o último LIMIT excedente
+            sql = re.sub(
+                r"(\blimit\s+)" + str(last_limit) + r"\b(?![\s\S]*\blimit\s+\d+\b)",
+                f"\\g<1>{max_rows}",
+                sql,
+                flags=re.IGNORECASE,
+            )
+
+    return sql
+
+
+def is_pii_column(column_name: str) -> bool:
+    col = column_name.strip().lower()
+    if col in PII_COLUMN_NAMES:
+        return True
+    if col.startswith(("qtd_", "total_", "count_", "num_")):
+        return False
+    return col.startswith("cpf") or col.endswith("_cpf") or "email" in col or "e_mail" in col
+
+
+def apply_pii_policy(
+    columns: list[str],
+    rows: list[dict[str, Any]],
+    can_see_pii: bool,
+) -> tuple[list[str], list[dict[str, Any]], list[str]]:
+    """
+    Se `can_see_pii` for False, remove colunas PII (CPF, e-mail) antes de enviar ao navegador.
+    Retorna: (colunas_visiveis, linhas_filtradas, colunas_ocultadas).
+    """
+    if can_see_pii:
+        return columns, rows, []
+
+    hidden = [c for c in columns if is_pii_column(c)]
+    if not hidden:
+        return columns, rows, []
+
+    hidden_set = set(hidden)
+    visible_cols = [c for c in columns if c not in hidden_set]
+    filtered_rows = [
+        {k: v for k, v in row.items() if k not in hidden_set}
+        for row in rows
+    ]
+    return visible_cols, filtered_rows, hidden
+
+
+def sanitize_rows_for_llm(
+    columns: list[str],
+    rows: list[dict[str, Any]],
+    sample_limit: int = 15,
+) -> list[dict[str, Any]]:
+    """
+    Zero-PII no Gemini: remove CPF, e-mail, nome completo e textos de comanda
+    antes de enviar a amostra de resultados para o Gemini redigir o resumo executivo.
+    """
+    safe_cols = [
+        c
+        for c in columns
+        if not is_pii_column(c) and c.strip().lower() not in SENSITIVE_FOR_LLM_COLUMNS
+    ]
+    if not safe_cols:
+        return [{"total_registros_encontrados": len(rows)}]
+
+    sanitized: list[dict[str, Any]] = []
+    for row in rows[:sample_limit]:
+        sanitized.append({c: row.get(c) for c in safe_cols})
+    return sanitized

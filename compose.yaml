@@ -1,0 +1,25 @@
+# ============================================================================
+# Stack Dockge — Copiloto Inteligência CRM (Carmel Hotéis)
+# Conecta ao PostgreSQL e ao Caddy via rede externa `db-net`.
+# Porta 5432 permanece fechada; apenas o Caddy acessa carmel-copilot-api:8000.
+# ============================================================================
+
+x-logs: &logs-padrao
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  carmel-copilot-api:
+    image: ghcr.io/kmarlon/copiloto-inteligencia-crm:latest
+    container_name: carmel-copilot-api
+    restart: unless-stopped
+    env_file: .env
+    logging: *logs-padrao
+    networks:
+      - db-net
+
+networks:
+  db-net:
+    external: true

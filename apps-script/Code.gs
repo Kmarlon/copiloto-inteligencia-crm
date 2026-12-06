@@ -1,0 +1,87 @@
+/**
+ * Carmel Inteligência CRM — Google Apps Script Web App
+ *
+ * Configure nas Propriedades do Script (Configurações do Projeto > Propriedades do Script):
+ *   - API_BASE_URL    : https://api-crm.seudominio.com.br (sem barra no final)
+ *   - COPILOT_API_KEY : mesmo valor de COPILOT_API_KEY do .env no Dockge
+ */
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Carmel Inteligência CRM')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function _getConfig_() {
+  var props = PropertiesService.getScriptProperties();
+  var baseUrl = (props.getProperty('API_BASE_URL') || '').trim().replace(/\/+$/, '');
+  var apiKey = (props.getProperty('COPILOT_API_KEY') || '').trim();
+
+  if (!baseUrl || !apiKey) {
+    throw new Error(
+      'Configuração pendente: defina API_BASE_URL e COPILOT_API_KEY em Configurações do Projeto > Propriedades do Script.'
+    );
+  }
+  return { baseUrl: baseUrl, apiKey: apiKey };
+}
+
+function _getWorkspaceUserEmail_() {
+  var email = (Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!email) {
+    throw new Error(
+      'Não foi possível identificar o e-mail corporativo. Verifique se o Web App está publicado com acesso restrito à organização.'
+    );
+  }
+  return email;
+}
+
+function _postApi_(path, payload) {
+  var cfg = _getConfig_();
+  var response = UrlFetchApp.fetch(cfg.baseUrl + path, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'X-API-Key': cfg.apiKey
+    },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  var code = response.getResponseCode();
+  var bodyText = response.getContentText() || '{}';
+  var parsed;
+  try {
+    parsed = JSON.parse(bodyText);
+  } catch (err) {
+    parsed = { detail: bodyText };
+  }
+
+  if (code >= 400) {
+    throw new Error(parsed.detail || ('Erro na API (HTTP ' + code + ').'));
+  }
+  return parsed;
+}
+
+/**
+ * Chamado ao abrir a tela para verificar se o e-mail logado tem permissão.
+ */
+function getCurrentUserAccess() {
+  var email = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/me', { email: email });
+}
+
+/**
+ * Envia a pergunta do usuário autenticado para a API FastAPI (Gemini + PostgreSQL).
+ */
+function askCopilot(question) {
+  var cleaned = String(question || '').trim();
+  if (cleaned.length < 3) {
+    throw new Error('Digite uma pergunta com pelo menos 3 caracteres.');
+  }
+  var email = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/ask', {
+    email: email,
+    question: cleaned
+  });
+}

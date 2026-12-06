@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import unittest
+
+from src.sql_guard import (
+    SQLValidationError,
+    apply_pii_policy,
+    sanitize_rows_for_llm,
+    validate_and_enforce_sql,
+)
+
+
+class TestCopilotSqlGuard(unittest.TestCase):
+    def test_valid_select_appends_limit(self) -> None:
+        sql = "SELECT unidade_resort, COUNT(*) AS total FROM crm_opera.vw_crm_hospede_360 GROUP BY 1;"
+        validated = validate_and_enforce_sql(sql, max_rows=200)
+        self.assertTrue(validated.endswith("LIMIT 200"))
+        self.assertNotIn(";", validated)
+
+    def test_valid_cte_select(self) -> None:
+        sql = """
+        WITH base AS (
+            SELECT cpf_normalizado, qtd_checkouts_cpf
+            FROM crm_opera.dim_hospede_cpf
+            WHERE hospede_recorrente_gt2 = 'Sim'
+        )
+        SELECT COUNT(*) AS total FROM base LIMIT 10
+        """
+        validated = validate_and_enforce_sql(sql, max_rows=200)
+        self.assertIn("LIMIT 10", validated)
+
+    def test_clamps_excessive_limit(self) -> None:
+        sql = "SELECT * FROM crm_opera.dim_hospede_cpf LIMIT 9999"
+        validated = validate_and_enforce_sql(sql, max_rows=200)
+        self.assertIn("LIMIT 200", validated)
+        self.assertNotIn("9999", validated)
+
+    def test_blocks_dml_and_ddl(self) -> None:
+        for bad_sql in [
+            "DELETE FROM crm_opera.dim_hospede_cpf",
+            "DROP TABLE crm_opera.dim_hospede_cpf",
+            "UPDATE crm_opera.dim_hospede_cpf SET email = 'x'",
+            "SELECT 1 FROM crm_opera.dim_hospede_cpf; DROP TABLE crm_opera.dim_hospede_cpf",
+        ]:
+            with self.assertRaises(SQLValidationError):
+                validate_and_enforce_sql(bad_sql)
+
+    def test_blocks_forbidden_schemas_and_functions(self) -> None:
+        for bad_sql in [
+            "SELECT * FROM crm_staging.stg_ohip_reservas LIMIT 5",
+            "SELECT * FROM crm_opera.cfg_copilot_usuarios LIMIT 5",
+            "SELECT * FROM pg_catalog.pg_tables LIMIT 5",
+            "SELECT pg_sleep(10) FROM crm_opera.dim_hospede_cpf LIMIT 1",
+            "SELECT * FROM crm_opera.dim_hospede_cpf -- comentario",
+        ]:
+            with self.assertRaises(SQLValidationError):
+                validate_and_enforce_sql(bad_sql)
+
+    def test_apply_pii_policy_hides_pii_for_gestor(self) -> None:
+        cols = ["nome_completo", "cpf", "email", "qtd_checkouts_cpf"]
+        rows = [
+            {
+                "nome_completo": "Maria Silva",
+                "cpf": "123.456.789-00",
+                "email": "maria@exemplo.com",
+                "qtd_checkouts_cpf": 4,
+            }
+        ]
+        vis_cols, vis_rows, hidden = apply_pii_policy(cols, rows, can_see_pii=False)
+        self.assertEqual(vis_cols, ["nome_completo", "qtd_checkouts_cpf"])
+        self.assertEqual(hidden, ["cpf", "email"])
+        self.assertNotIn("cpf", vis_rows[0])
+        self.assertNotIn("email", vis_rows[0])
+
+    def test_sanitize_rows_for_llm_removes_all_pii_and_names(self) -> None:
+        cols = ["nome_completo", "cpf", "email", "unidade_resort", "valor_reserva"]
+        rows = [
+            {
+                "nome_completo": "Maria Silva",
+                "cpf": "123.456.789-00",
+                "email": "maria@exemplo.com",
+                "unidade_resort": "TAIBA",
+                "valor_reserva": 8500.0,
+            }
+        ]
+        sanitized = sanitize_rows_for_llm(cols, rows)
+        self.assertEqual(sanitized, [{"unidade_resort": "TAIBA", "valor_reserva": 8500.0}])
+
+
+if __name__ == "__main__":
+    unittest.main()
