@@ -73,6 +73,7 @@ def run_bootstrap(settings: Settings) -> None:
                 )
                 cur.execute(pg_sql.SQL("REVOKE ALL ON SCHEMA public FROM {};").format(role_ident))
                 cur.execute(pg_sql.SQL("REVOKE ALL ON SCHEMA crm_staging FROM {};").format(role_ident))
+                cur.execute(pg_sql.SQL("REVOKE ALL ON SCHEMA crm_copilot FROM {};").format(role_ident))
                 cur.execute(pg_sql.SQL("GRANT USAGE ON SCHEMA crm_opera TO {};").format(role_ident))
                 cur.execute(
                     pg_sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA crm_opera TO {};").format(role_ident)
@@ -93,7 +94,7 @@ def run_bootstrap(settings: Settings) -> None:
             for email in sorted(settings.copilot_allowed_emails_set):
                 cur.execute(
                     """
-                    INSERT INTO crm_opera.cfg_copilot_usuarios (
+                    INSERT INTO crm_copilot.cfg_usuarios (
                         email, nome_exibicao, area, ativo, pode_ver_pii
                     ) VALUES (%s, %s, %s, TRUE, %s)
                     ON CONFLICT (email) DO NOTHING;

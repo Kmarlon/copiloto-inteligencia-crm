@@ -1,14 +1,13 @@
 -- ============================================================================
--- 04_copilot_tables.sql
--- Tabelas de Controle de Acesso por E-mail (Workspace) e Auditoria LGPD
--- Aplicado automaticamente pelo `python -m src.cli init-db`.
+-- 01_copilot_tables.sql
+-- Schema exclusivo `crm_copilot` para Controle de Acesso por E-mail e Auditoria LGPD.
+-- Mantém os schemas da ETL (`crm_opera` e `crm_staging`) 100% intocados.
 -- ============================================================================
 
-CREATE SCHEMA IF NOT EXISTS crm_opera;
-CREATE SCHEMA IF NOT EXISTS crm_staging;
+CREATE SCHEMA IF NOT EXISTS crm_copilot;
 
 -- Controle granular de contas de e-mail autorizadas a usar o Web App
-CREATE TABLE IF NOT EXISTS crm_opera.cfg_copilot_usuarios (
+CREATE TABLE IF NOT EXISTS crm_copilot.cfg_usuarios (
     email           TEXT PRIMARY KEY,
     nome_exibicao   TEXT,
     area            VARCHAR(60),
@@ -19,13 +18,13 @@ CREATE TABLE IF NOT EXISTS crm_opera.cfg_copilot_usuarios (
     CONSTRAINT chk_copilot_email_lower CHECK (email = LOWER(TRIM(email)))
 );
 
-COMMENT ON TABLE crm_opera.cfg_copilot_usuarios IS
-    'Lista de e-mails corporativos do Google Workspace autorizados a consultar o Carmel Inteligência CRM.';
-COMMENT ON COLUMN crm_opera.cfg_copilot_usuarios.pode_ver_pii IS
-    'Se TRUE, exibe e permite exportar CPF e e-mail dos hóspedes (ex.: Marketing). Se FALSE, mascara/oculta PII (ex.: Gestores).';
+COMMENT ON TABLE crm_copilot.cfg_usuarios IS
+    'Lista de e-mails corporativos do Google Workspace autorizados a consultar o Copiloto Inteligência CRM.';
+COMMENT ON COLUMN crm_copilot.cfg_usuarios.pode_ver_pii IS
+    'Se TRUE, exibe e permite exportar CPF e e-mail dos hóspedes (ex.: Marketing). Se FALSE, oculta PII (ex.: Diretoria).';
 
 -- Auditoria completa de todas as consultas (rastreabilidade LGPD)
-CREATE TABLE IF NOT EXISTS crm_staging.copilot_audit_log (
+CREATE TABLE IF NOT EXISTS crm_copilot.audit_log (
     id                  BIGSERIAL PRIMARY KEY,
     criado_em           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     email_usuario       TEXT NOT NULL,
@@ -40,4 +39,4 @@ CREATE TABLE IF NOT EXISTS crm_staging.copilot_audit_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_copilot_audit_usuario_data
-    ON crm_staging.copilot_audit_log (email_usuario, criado_em DESC);
+    ON crm_copilot.audit_log (email_usuario, criado_em DESC);

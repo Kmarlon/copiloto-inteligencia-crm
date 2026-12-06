@@ -23,9 +23,10 @@ ALTER ROLE copilot_ro SET search_path = crm_opera;
 -- Permite conexão no banco atual (substitua crm_marketing se o nome do banco for outro)
 GRANT CONNECT ON DATABASE crm_marketing TO copilot_ro;
 
--- Bloqueia acesso explícito ao schema bruto de staging (payloads JSONB do OHIP)
+-- Bloqueia acesso explícito aos schemas fora da camada analítica (staging e copilot)
 REVOKE ALL ON SCHEMA public FROM copilot_ro;
 REVOKE ALL ON SCHEMA crm_staging FROM copilot_ro;
+REVOKE ALL ON SCHEMA crm_copilot FROM copilot_ro;
 
 -- Concede SELECT estrito apenas no schema analítico `crm_opera`
 GRANT USAGE ON SCHEMA crm_opera TO copilot_ro;

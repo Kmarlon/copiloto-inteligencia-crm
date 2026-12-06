@@ -50,7 +50,8 @@ class TestCopilotSqlGuard(unittest.TestCase):
     def test_blocks_forbidden_schemas_and_functions(self) -> None:
         for bad_sql in [
             "SELECT * FROM crm_staging.stg_ohip_reservas LIMIT 5",
-            "SELECT * FROM crm_opera.cfg_copilot_usuarios LIMIT 5",
+            "SELECT * FROM crm_copilot.cfg_usuarios LIMIT 5",
+            "SELECT * FROM crm_copilot.audit_log LIMIT 5",
             "SELECT * FROM pg_catalog.pg_tables LIMIT 5",
             "SELECT pg_sleep(10) FROM crm_opera.dim_hospede_cpf LIMIT 1",
             "SELECT * FROM crm_opera.dim_hospede_cpf -- comentario",

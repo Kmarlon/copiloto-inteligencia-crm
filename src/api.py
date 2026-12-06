@@ -108,39 +108,41 @@ def resolve_user_access(email: str, settings: Settings) -> UserAccessResponse:
             reason=f"Domínio '@{domain}' não autorizado pela organização.",
         )
 
-    # 1) Consulta tabela corporativa crm_opera.cfg_copilot_usuarios (se existir)
-    try:
-        with psycopg.connect(settings.copilot_pg_conninfo, row_factory=dict_row) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT email, nome_exibicao, area, ativo, pode_ver_pii
-                    FROM crm_opera.cfg_copilot_usuarios
-                    WHERE LOWER(email) = %s
-                    LIMIT 1;
-                    """,
-                    (normalized,),
-                )
-                row = cur.fetchone()
-        if row is not None:
-            if not row["ativo"]:
+    # 1) Consulta tabela corporativa crm_copilot.cfg_usuarios (usando DATABASE_URL)
+    admin_conninfo = settings.audit_pg_conninfo
+    if admin_conninfo:
+        try:
+            with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT email, nome_exibicao, area, ativo, pode_ver_pii
+                        FROM crm_copilot.cfg_usuarios
+                        WHERE LOWER(email) = %s
+                        LIMIT 1;
+                        """,
+                        (normalized,),
+                    )
+                    row = cur.fetchone()
+            if row is not None:
+                if not row["ativo"]:
+                    return UserAccessResponse(
+                        email=normalized,
+                        authorized=False,
+                        pode_ver_pii=False,
+                        nome_exibicao=row.get("nome_exibicao"),
+                        area=row.get("area"),
+                        reason="Usuário desativado em crm_copilot.cfg_usuarios.",
+                    )
                 return UserAccessResponse(
                     email=normalized,
-                    authorized=False,
-                    pode_ver_pii=False,
+                    authorized=True,
+                    pode_ver_pii=bool(row["pode_ver_pii"]),
                     nome_exibicao=row.get("nome_exibicao"),
                     area=row.get("area"),
-                    reason="Usuário desativado em crm_opera.cfg_copilot_usuarios.",
                 )
-            return UserAccessResponse(
-                email=normalized,
-                authorized=True,
-                pode_ver_pii=bool(row["pode_ver_pii"]),
-                nome_exibicao=row.get("nome_exibicao"),
-                area=row.get("area"),
-            )
-    except Exception as exc:
-        logger.warning("Não foi possível consultar cfg_copilot_usuarios (usando fallback .env): %s", exc)
+        except Exception as exc:
+            logger.warning("Não foi possível consultar crm_copilot.cfg_usuarios (usando fallback .env): %s", exc)
 
     # 2) Fallback / complemento por variáveis de ambiente no Dockge
     if normalized in settings.copilot_allowed_emails_set:
@@ -201,7 +203,7 @@ def _write_audit_log(
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO crm_staging.copilot_audit_log (
+                    INSERT INTO crm_copilot.audit_log (
                         email_usuario, autorizado, pode_ver_pii, pergunta,
                         sql_gerado, status, qtd_linhas, latencia_ms, mensagem_erro
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
