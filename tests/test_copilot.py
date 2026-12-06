@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from src.config import Settings
 from src.gemini_service import resolve_llm_provider, resolve_openrouter_model
 from src.sql_guard import (
     SQLValidationError,
@@ -98,6 +99,21 @@ class TestCopilotSqlGuard(unittest.TestCase):
         self.assertEqual(
             resolve_openrouter_model("google/gemini-2.5-flash-lite"),
             "google/gemini-2.5-flash-lite",
+        )
+
+    def test_database_url_derives_copilot_ro_and_audit_conninfo(self) -> None:
+        settings = Settings(
+            DATABASE_URL="postgresql://admin:secret@postgres:5432/apps",
+            COPILOT_DB_USER="copilot_ro",
+            COPILOT_DB_PASSWORD="ro_password_123",
+        )
+        self.assertEqual(
+            settings.copilot_pg_conninfo,
+            "postgresql://copilot_ro:ro_password_123@postgres:5432/apps",
+        )
+        self.assertEqual(
+            settings.audit_pg_conninfo,
+            "postgresql://admin:secret@postgres:5432/apps",
         )
 
 

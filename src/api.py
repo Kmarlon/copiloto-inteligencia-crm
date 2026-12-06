@@ -3,15 +3,17 @@ from __future__ import annotations
 import logging
 import secrets
 import time
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
 
 import psycopg
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from psycopg.rows import dict_row
 
+from src.bootstrap import run_bootstrap
 from src.config import Settings, get_settings
 from src.gemini_service import GeminiService, GeminiServiceError
 from src.sql_guard import (
@@ -222,13 +224,25 @@ def _write_audit_log(
 
 
 # -----------------------------------------------------------------------------
-# Aplicação FastAPI
+# Aplicação FastAPI (com bootstrap automático no startup via DATABASE_URL)
 # -----------------------------------------------------------------------------
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    if settings.copilot_auto_bootstrap and settings.audit_pg_conninfo:
+        try:
+            run_bootstrap(settings)
+        except Exception as exc:
+            logger.error("Falha no bootstrap automático do PostgreSQL no startup: %s", exc)
+    yield
+
+
 app = FastAPI(
     title="Carmel Inteligência CRM — Copilot API",
     version="1.0.0",
     docs_url=None,
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 

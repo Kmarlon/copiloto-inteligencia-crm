@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Optional
+from urllib.parse import quote, urlparse
+
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
@@ -39,7 +45,11 @@ class Settings(BaseSettings):
         alias="COPILOT_OPENROUTER_BASE_URL",
     )
 
-    # --- PostgreSQL (Rede interna Docker db-net) ---
+    # --- PostgreSQL (aceita DATABASE_URL padrão ou parâmetros separados) ---
+    database_url: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("DATABASE_URL", "PG_URL"),
+    )
     db_host: str = Field(default="postgres", alias="DB_HOST")
     db_port: int = Field(default=5432, alias="DB_PORT")
     db_name: str = Field(default="crm_marketing", alias="DB_NAME")
@@ -52,6 +62,8 @@ class Settings(BaseSettings):
     audit_db_url: Optional[str] = Field(default=None, alias="AUDIT_DB_URL")
     audit_db_user: str = Field(default="", alias="AUDIT_DB_USER")
     audit_db_password: str = Field(default="", alias="AUDIT_DB_PASSWORD")
+
+    copilot_auto_bootstrap: bool = Field(default=True, alias="COPILOT_AUTO_BOOTSTRAP")
 
     # --- Controle de Acesso por E-mail (Google Workspace) ---
     copilot_allowed_domains: str = Field(default="", alias="COPILOT_ALLOWED_DOMAINS")
@@ -80,24 +92,51 @@ class Settings(BaseSettings):
         return {e.strip().lower() for e in self.copilot_pii_emails.split(",") if e.strip()}
 
     @property
+    def parsed_db_target(self) -> tuple[str, int, str, str]:
+        """Extrai (host, port, dbname, query) do DATABASE_URL se definido, ou dos campos DB_*."""
+        if self.database_url:
+            parsed = urlparse(self.database_url)
+            host = parsed.hostname or self.db_host
+            port = parsed.port or self.db_port
+            dbname = (parsed.path or "").lstrip("/") or self.db_name
+            query = parsed.query or ""
+            return host, port, dbname, query
+        return self.db_host, self.db_port, self.db_name, f"sslmode={self.db_sslmode}"
+
+    @property
     def copilot_pg_conninfo(self) -> str:
-        """Conexão somente-leitura (`copilot_ro`) para consultas SQL da IA."""
+        """
+        Conexão somente-leitura (`copilot_ro`) para consultas SQL da IA.
+        Se `COPILOT_DB_PASSWORD` estiver definido, deriva host/porta/banco do `DATABASE_URL`
+        usando a role `copilot_ro`. Caso contrário, faz fallback para `DATABASE_URL`
+        (mantendo `SET TRANSACTION READ ONLY` + `sql_guard`).
+        """
         if self.copilot_db_url:
             return self.copilot_db_url
+
+        host, port, dbname, query = self.parsed_db_target
+        if self.copilot_db_password:
+            user_enc = quote(self.copilot_db_user, safe="")
+            pwd_enc = quote(self.copilot_db_password, safe="")
+            suffix = f"?{query}" if query else ""
+            return f"postgresql://{user_enc}:{pwd_enc}@{host}:{port}/{dbname}{suffix}"
+
+        if self.database_url:
+            return self.database_url
+
         return (
-            f"host={self.db_host} "
-            f"port={self.db_port} "
-            f"dbname={self.db_name} "
-            f"user={self.copilot_db_user} "
-            f"password={self.copilot_db_password} "
+            f"host={host} port={port} dbname={dbname} "
+            f"user={self.copilot_db_user} password={self.copilot_db_password} "
             f"sslmode={self.db_sslmode}"
         )
 
     @property
     def audit_pg_conninfo(self) -> Optional[str]:
-        """Conexão opcional para gravar auditoria LGPD em `crm_staging.copilot_audit_log`."""
+        """Conexão administrativa para bootstrap inicial e auditoria LGPD em `crm_staging`."""
         if self.audit_db_url:
             return self.audit_db_url
+        if self.database_url:
+            return self.database_url
         if not self.audit_db_user or not self.audit_db_password:
             return None
         return (
