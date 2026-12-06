@@ -344,7 +344,27 @@ async def ask_copilot(
         validated_sql = validate_and_enforce_sql(raw_sql, max_rows=settings.copilot_max_rows)
 
         # 3. Execução física em READ ONLY no Postgres via rede interna db-net
-        columns, rows = _execute_readonly_sql(validated_sql, settings)
+        #    (com 1 tentativa silenciosa de auto-reparo Zero-PII em caso de erro SQL)
+        active_resort_filter = (
+            selected_resorts if selected_resorts and len(selected_resorts) < len(VALID_RESORTS) else None
+        )
+        try:
+            columns, rows = _execute_readonly_sql(validated_sql, settings)
+        except psycopg.Error as first_db_exc:
+            logger.warning(
+                "Erro PostgreSQL na 1ª tentativa (tentando auto-reparo Zero-PII): %s",
+                first_db_exc,
+            )
+            repaired_raw = await gemini.repair_sql(
+                question=payload.question,
+                failed_sql=validated_sql,
+                pg_error=str(first_db_exc),
+                resorts=active_resort_filter,
+            )
+            if not repaired_raw:
+                raise
+            validated_sql = validate_and_enforce_sql(repaired_raw, max_rows=settings.copilot_max_rows)
+            columns, rows = _execute_readonly_sql(validated_sql, settings)
 
         # 4. Política de privacidade por perfil do usuário (PII vs Gestor)
         visible_cols, visible_rows, hidden_pii = apply_pii_policy(

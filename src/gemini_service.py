@@ -234,6 +234,44 @@ class GeminiService:
             "reason": parsed.get("reason"),
         }
 
+    async def repair_sql(
+        self,
+        *,
+        question: str,
+        failed_sql: str,
+        pg_error: str,
+        resorts: Optional[list[str]] = None,
+    ) -> Optional[str]:
+        """
+        Auto-reparo Zero-PII: envia apenas o SQL com erro de sintaxe/execução e a mensagem
+        técnica do PostgreSQL para a IA corrigir a query (nenhum dado de hóspede é enviado).
+        """
+        resort_note = ""
+        if resorts:
+            quoted = ", ".join(f"'{r}'" for r in resorts)
+            resort_note = f"\nMantenha obrigatoriamente o filtro para as unidades: ({quoted})."
+
+        prompt = (
+            f"A consulta PostgreSQL gerada para a pergunta abaixo falhou ao executar.\n"
+            f"Pergunta original: {question.strip()}{resort_note}\n\n"
+            f"SQL que falhou:\n{failed_sql}\n\n"
+            f"Erro retornado pelo PostgreSQL:\n{pg_error[:400]}\n\n"
+            f"Corrija o SQL mantendo um único comando SELECT válido em crm_opera, "
+            f"usando NULLIF(..., 0) em divisões e GROUP BY compatível com PostgreSQL."
+        )
+        raw = await self._generate(
+            system_instruction=SEMANTIC_SCHEMA_PROMPT,
+            user_prompt=prompt,
+            json_mode=True,
+            temperature=0.0,
+        )
+        cleaned = _strip_json_fences(raw)
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError:
+            return None
+        return parsed.get("sql")
+
     async def summarize_results(
         self,
         *,
