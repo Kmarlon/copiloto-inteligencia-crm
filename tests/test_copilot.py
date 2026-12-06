@@ -89,6 +89,34 @@ class TestCopilotSqlGuard(unittest.TestCase):
         sanitized = sanitize_rows_for_llm(cols, rows)
         self.assertEqual(sanitized, [{"unidade_resort": "TAIBA", "valor_reserva": 8500.0}])
 
+    def test_sanitize_rows_blocks_portuguese_aliases_and_redacts_regex_pii(self) -> None:
+        cols = [
+            "Nome do Hóspede",
+            "CPF Formatado",
+            "E-mail do Cliente",
+            "Quantidade de Hóspedes Únicos",
+            "Observação",
+        ]
+        rows = [
+            {
+                "Nome do Hóspede": "João da Silva",
+                "CPF Formatado": "123.456.789-00",
+                "E-mail do Cliente": "joao@exemplo.com.br",
+                "Quantidade de Hóspedes Únicos": 2018,
+                "Observação": "Contato joao@exemplo.com.br CPF 123.456.789-00",
+            }
+        ]
+        sanitized = sanitize_rows_for_llm(cols, rows)
+        self.assertEqual(
+            sanitized,
+            [
+                {
+                    "Quantidade de Hóspedes Únicos": 2018,
+                    "Observação": "Contato [EMAIL_REDACTED] CPF [CPF_REDACTED]",
+                }
+            ],
+        )
+
     def test_llm_provider_autodetection_and_openrouter_model(self) -> None:
         self.assertEqual(resolve_llm_provider("auto", "sk-or-v1-abc123"), "openrouter")
         self.assertEqual(resolve_llm_provider("auto", "AIzaSyExampleKey"), "gemini")

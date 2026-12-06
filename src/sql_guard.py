@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from src.semantic_layer import (
@@ -133,13 +134,81 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
     return sql
 
 
+_METRIC_PREFIXES = (
+    "qtd_",
+    "qtd ",
+    "quantidade",
+    "total_",
+    "total ",
+    "count_",
+    "num_",
+    "numero_de_",
+    "media_",
+    "taxa_",
+    "valor_",
+    "receita",
+    "ticket",
+)
+
+_LLM_SENSITIVE_SUBSTRINGS = (
+    "cpf",
+    "mail",
+    "nome",
+    "hosped",
+    "client",
+    "titular",
+    "guest",
+    "tel",
+    "fone",
+    "cel",
+    "nasc",
+    "check_text",
+    "endereco",
+    "logradouro",
+    "documento",
+)
+
+_CPF_VALUE_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b")
+_EMAIL_VALUE_RE = re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b")
+
+
+def _normalize_col_name(column_name: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", column_name.strip().lower())
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+
+
 def is_pii_column(column_name: str) -> bool:
-    col = column_name.strip().lower()
+    col = _normalize_col_name(column_name)
     if col in PII_COLUMN_NAMES:
         return True
-    if col.startswith(("qtd_", "total_", "count_", "num_")):
+    if col.startswith(_METRIC_PREFIXES):
         return False
-    return col.startswith("cpf") or col.endswith("_cpf") or "email" in col or "e_mail" in col
+    return (
+        col.startswith("cpf")
+        or col.endswith("_cpf")
+        or " cpf" in col
+        or "cpf " in col
+        or "email" in col
+        or "e_mail" in col
+        or "e-mail" in col
+    )
+
+
+def _is_sensitive_column_for_llm(column_name: str) -> bool:
+    col = _normalize_col_name(column_name)
+    if col in SENSITIVE_FOR_LLM_COLUMNS or is_pii_column(column_name):
+        return True
+    if col.startswith(_METRIC_PREFIXES):
+        return False
+    return any(token in col for token in _LLM_SENSITIVE_SUBSTRINGS)
+
+
+def _redact_pii_in_value(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    cleaned = _EMAIL_VALUE_RE.sub("[EMAIL_REDACTED]", value)
+    cleaned = _CPF_VALUE_RE.sub("[CPF_REDACTED]", cleaned)
+    return cleaned
 
 
 def apply_pii_policy(
@@ -173,18 +242,15 @@ def sanitize_rows_for_llm(
     sample_limit: int = 15,
 ) -> list[dict[str, Any]]:
     """
-    Zero-PII no Gemini: remove CPF, e-mail, nome completo e textos de comanda
-    antes de enviar a amostra de resultados para o Gemini redigir o resumo executivo.
+    Zero-PII no Gemini: remove colunas pessoais (mesmo com aliases em português como
+    'Nome do Hóspede', 'E-mail do Cliente', 'CPF Formatado') e mascara qualquer padrão
+    de CPF ou e-mail residual antes de enviar a amostra ao modelo de IA.
     """
-    safe_cols = [
-        c
-        for c in columns
-        if not is_pii_column(c) and c.strip().lower() not in SENSITIVE_FOR_LLM_COLUMNS
-    ]
+    safe_cols = [c for c in columns if not _is_sensitive_column_for_llm(c)]
     if not safe_cols:
         return [{"total_registros_encontrados": len(rows)}]
 
     sanitized: list[dict[str, Any]] = []
     for row in rows[:sample_limit]:
-        sanitized.append({c: row.get(c) for c in safe_cols})
+        sanitized.append({c: _redact_pii_in_value(row.get(c)) for c in safe_cols})
     return sanitized
