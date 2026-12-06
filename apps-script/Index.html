@@ -451,6 +451,7 @@
           <div class="tabs">
             <button id="tab-marketing" class="tab-btn active" onclick="switchPromptTab('marketing')">Marketing &amp; CRM (10)</button>
             <button id="tab-comercial" class="tab-btn" onclick="switchPromptTab('comercial')">Comercial &amp; Revenue (10)</button>
+            <button id="tab-experiencias" class="tab-btn" onclick="switchPromptTab('experiencias')">Experiências &amp; A&amp;B (10)</button>
           </div>
           <button id="toggleChipsBtn" class="toggle-chips-btn" onclick="toggleChipsGrid()">Ocultar sugestões</button>
         </div>
@@ -582,6 +583,58 @@
           sub: 'Itens que mais geram receita por resort',
           prompt: 'Quais os 15 itens de alimentos e bebidas do Simphony que mais geraram receita por resort, com quantidade consumida e comandas?'
         }
+      ],
+      experiencias: [
+        {
+          title: 'Top 15 Itens A&B da Rede',
+          sub: 'Campeões de faturamento somando os 4 resorts',
+          prompt: 'Quais os 15 itens de A&B do Simphony com maior faturamento somando toda a rede Carmel, com quantidade consumida e total de comandas?'
+        },
+        {
+          title: 'Engenharia de Cardápio por Resort',
+          sub: 'Top 5 itens mais pedidos em cada unidade',
+          prompt: 'Mostre os 5 itens de A&B do Simphony mais consumidos em quantidade em cada resort (MAGNA, CUMBUCO, CHARME e TAIBA)'
+        },
+        {
+          title: 'Top 10 Bebidas, Vinhos & Drinks',
+          sub: 'Rótulos líderes em volume e receita',
+          prompt: 'Quais os 10 itens de vinhos, espumantes, cervejas ou drinks mais consumidos no Simphony, com quantidade e valor total por resort?'
+        },
+        {
+          title: 'Heavy Users de Restaurante & Bar',
+          sub: 'Top 20 hóspedes por gasto total no Simphony',
+          prompt: 'Quais os 20 hóspedes com maior valor total consumido no Simphony, com nome, e-mail, resort, quantidade de comandas e valor total?'
+        },
+        {
+          title: 'Gasto Médio em A&B por Resort',
+          sub: 'Ticket médio por comanda e por hóspede',
+          prompt: 'Qual o valor total consumido, total de comandas e gasto médio por comanda no Simphony em cada resort?'
+        },
+        {
+          title: 'Experiências Adicionais Líderes',
+          sub: 'Buggy, Lua de Mel, Jantar Romântico, Piquenique',
+          prompt: 'Quais as experiências adicionais contratadas mais frequentes em cada resort com quantidade de reservas?'
+        },
+        {
+          title: 'Perfil de Quem Usa SPA Caudalie',
+          sub: 'Faixa etária, sexo e origem dos clientes de SPA',
+          prompt: 'Qual o perfil demográfico (faixa etária, sexo, estado civil e estado) dos hóspedes que mais utilizaram o SPA por resort?'
+        },
+        {
+          title: 'Combo SPA + Gastronomia / Exp.',
+          sub: 'Reservas com múltiplas experiências e ticket',
+          prompt: 'Quantas reservas utilizaram simultaneamente SPA e Experiências Gastronômicas ou Adicionais por resort, e qual o ticket médio dessas estadias?'
+        },
+        {
+          title: 'Gap de Upsell (Sem Experiências)',
+          sub: '% de check-outs sem SPA nem Exp. Adicionais',
+          prompt: 'Qual o percentual de reservas efetivas que NÃO utilizaram SPA nem Experiências Adicionais em cada resort?'
+        },
+        {
+          title: 'Favoritos de A&B dos Recorrentes',
+          sub: 'Personalização de boas-vindas p/ VIPs (>2 check-outs)',
+          prompt: 'Quais os itens mais consumidos no Simphony pelos hóspedes recorrentes (>2 check-outs) por resort, com quantidade e valor total?'
+        }
       ]
     };
 
@@ -597,6 +650,7 @@
       activePromptTab = tabKey;
       document.getElementById('tab-marketing').classList.toggle('active', tabKey === 'marketing');
       document.getElementById('tab-comercial').classList.toggle('active', tabKey === 'comercial');
+      document.getElementById('tab-experiencias').classList.toggle('active', tabKey === 'experiencias');
       if (chipsCollapsed) {
         toggleChipsGrid();
       }
