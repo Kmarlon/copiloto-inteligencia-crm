@@ -102,7 +102,16 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
         for m in re.finditer(r"(?:\bwith|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", sql_for_inspection, re.IGNORECASE)
     }
 
-    referenced_relations = [m.group(1).lower() for m in _FROM_JOIN_RE.finditer(sql_for_inspection)]
+    # Remove expressões SQL que usam a palavra-chave FROM fora de cláusula de tabela
+    # (ex.: EXTRACT(YEAR FROM CURRENT_DATE), EXTRACT(DOW FROM v.data_compra), TRIM(... FROM ...))
+    sql_for_relations = re.sub(
+        r"\b(?:extract|trim|substring)\s*\([^()]*\)",
+        " ",
+        sql_for_inspection,
+        flags=re.IGNORECASE,
+    )
+
+    referenced_relations = [m.group(1).lower() for m in _FROM_JOIN_RE.finditer(sql_for_relations)]
     if not referenced_relations:
         raise SQLValidationError("A consulta precisa referenciar ao menos uma view/tabela de crm_opera.")
 

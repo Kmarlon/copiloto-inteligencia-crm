@@ -31,6 +31,17 @@ class TestCopilotSqlGuard(unittest.TestCase):
         self.assertIn('"Nome do Hóspede"', validated)
         self.assertIn("LIMIT 50", validated)
 
+    def test_valid_select_with_extract_from(self) -> None:
+        sql = (
+            "SELECT EXTRACT(DOW FROM v.data_compra) AS dia_semana, COUNT(*) AS qtd "
+            "FROM crm_opera.vw_crm_hospede_360 v "
+            "WHERE EXTRACT(YEAR FROM v.data_compra) = EXTRACT(YEAR FROM CURRENT_DATE) "
+            "GROUP BY 1 LIMIT 20"
+        )
+        validated = validate_and_enforce_sql(sql, max_rows=200)
+        self.assertIn("EXTRACT(DOW FROM v.data_compra)", validated)
+        self.assertIn("LIMIT 20", validated)
+
     def test_valid_cte_select(self) -> None:
         sql = """
         WITH base AS (
