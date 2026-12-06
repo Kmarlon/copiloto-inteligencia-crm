@@ -179,11 +179,27 @@ class GeminiService:
             temperature=temperature,
         )
 
-    async def question_to_sql(self, question: str) -> dict[str, Optional[str]]:
+    async def question_to_sql(
+        self,
+        question: str,
+        resorts: Optional[list[str]] = None,
+    ) -> dict[str, Optional[str]]:
         """Etapa 1: converte pergunta em português para SQL seguro (sem enviar dados de clientes)."""
+        prompt_parts = [f"Pergunta do usuário:\n{question.strip()}"]
+        if resorts:
+            quoted = ", ".join(f"'{r}'" for r in resorts)
+            prompt_parts.append(
+                "\nRESTRIÇÃO OBRIGATÓRIA DE UNIDADES ATIVAS: "
+                f"o usuário selecionou APENAS as unidades ({quoted}). "
+                f"Filtre OBRIGATORIAMENTE a consulta para incluir somente essas unidades "
+                f"(ex.: `unidade_resort IN ({quoted})` ou `resort IN ({quoted})`; "
+                f"se consultar `crm_opera.dim_hospede_cpf`, faça JOIN ou EXISTS em "
+                f"`crm_opera.fato_reserva_consumo` com `resort IN ({quoted})`)."
+            )
+
         raw = await self._generate(
             system_instruction=SEMANTIC_SCHEMA_PROMPT,
-            user_prompt=f"Pergunta do usuário:\n{question.strip()}",
+            user_prompt="\n".join(prompt_parts),
             json_mode=True,
             temperature=0.0,
         )

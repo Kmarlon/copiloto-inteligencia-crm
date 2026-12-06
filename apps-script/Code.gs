@@ -72,16 +72,20 @@ function getCurrentUserAccess() {
 }
 
 /**
- * Envia a pergunta do usuário autenticado para a API FastAPI (Gemini + PostgreSQL).
+ * Envia a pergunta do usuário autenticado (e as unidades selecionadas) para a API FastAPI.
  */
-function askCopilot(question) {
+function askCopilot(question, resorts) {
   var cleaned = String(question || '').trim();
   if (cleaned.length < 3) {
     throw new Error('Digite uma pergunta com pelo menos 3 caracteres.');
   }
   var email = _getWorkspaceUserEmail_();
-  return _postApi_('/v1/chat/ask', {
+  var payload = {
     email: email,
     question: cleaned
-  });
+  };
+  if (Array.isArray(resorts) && resorts.length > 0) {
+    payload.resorts = resorts;
+  }
+  return _postApi_('/v1/chat/ask', payload);
 }

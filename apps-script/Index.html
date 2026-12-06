@@ -102,15 +102,53 @@
     .units-row {
       display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
     }
-    .unit-tag {
-      padding: 3px 8px;
-      border-radius: 6px;
+    .unit-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 7px;
       background: var(--bg);
       border: 1px solid var(--border);
-      color: var(--fg);
+      color: var(--muted);
       font-size: 11px;
       font-weight: 600;
       letter-spacing: 0.4px;
+      cursor: pointer;
+      transition: all .15s;
+      opacity: 0.6;
+    }
+    .unit-btn:hover {
+      border-color: var(--primary);
+      opacity: 0.9;
+    }
+    .unit-btn.active {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: var(--primary);
+      color: var(--fg);
+      opacity: 1;
+    }
+    .unit-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--border-strong);
+    }
+    .unit-btn.active .unit-dot {
+      background: var(--success);
+    }
+    .unit-reset-btn {
+      background: transparent;
+      border: 1px dashed var(--border-strong);
+      color: var(--muted);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .unit-reset-btn:hover {
+      color: var(--fg);
+      border-color: var(--primary);
     }
 
     /* Quick prompt tabs & chips */
@@ -455,11 +493,12 @@
     <section id="appView" class="hidden" style="display:flex;flex-direction:column;gap:14px;flex:1;">
       <div class="context-bar">
         <div class="units-row">
-          <span style="color:var(--muted);">Unidades ativas:</span>
-          <span class="unit-tag">MAGNA</span>
-          <span class="unit-tag">CUMBUCO</span>
-          <span class="unit-tag">CHARME</span>
-          <span class="unit-tag">TAIBA</span>
+          <span style="color:var(--muted);">Bases ativas (clique para filtrar):</span>
+          <button type="button" class="unit-btn active" data-resort="MAGNA" onclick="toggleResort('MAGNA')"><span class="unit-dot"></span>MAGNA</button>
+          <button type="button" class="unit-btn active" data-resort="CUMBUCO" onclick="toggleResort('CUMBUCO')"><span class="unit-dot"></span>CUMBUCO</button>
+          <button type="button" class="unit-btn active" data-resort="CHARME" onclick="toggleResort('CHARME')"><span class="unit-dot"></span>CHARME</button>
+          <button type="button" class="unit-btn active" data-resort="TAIBA" onclick="toggleResort('TAIBA')"><span class="unit-dot"></span>TAIBA</button>
+          <button type="button" class="unit-reset-btn" onclick="selectAllResorts()">Todas</button>
         </div>
         <div id="piiPill" class="pill"></div>
       </div>
@@ -498,7 +537,33 @@
     let currentUser = null;
     let activePromptTab = 'marketing';
     let chipsCollapsed = false;
+    const ALL_RESORTS = ['MAGNA', 'CUMBUCO', 'CHARME', 'TAIBA'];
+    let selectedResorts = ALL_RESORTS.slice();
     const historyItems = [];
+
+    function renderResortButtons() {
+      document.querySelectorAll('.unit-btn').forEach(function(btn) {
+        const code = btn.getAttribute('data-resort');
+        btn.classList.toggle('active', selectedResorts.indexOf(code) !== -1);
+      });
+    }
+
+    function toggleResort(code) {
+      const idx = selectedResorts.indexOf(code);
+      if (idx !== -1) {
+        // Mantém sempre pelo menos 1 base ativa
+        if (selectedResorts.length === 1) return;
+        selectedResorts.splice(idx, 1);
+      } else {
+        selectedResorts.push(code);
+      }
+      renderResortButtons();
+    }
+
+    function selectAllResorts() {
+      selectedResorts = ALL_RESORTS.slice();
+      renderResortButtons();
+    }
 
     const PROMPT_GROUPS = {
       marketing: [
@@ -974,10 +1039,14 @@
       const thread = document.getElementById('thread');
       btn.disabled = true;
 
+      const filterLabel = selectedResorts.length === ALL_RESORTS.length
+        ? 'Todas as bases'
+        : 'Bases: ' + selectedResorts.join(', ');
+
       const userHtml = `
         <div class="user-msg-wrap">
           <div class="user-msg">
-            <small>${escapeHtml(currentUser.email)}</small>
+            <small>${escapeHtml(currentUser.email)} • ${escapeHtml(filterLabel)}</small>
             ${escapeHtml(question)}
           </div>
         </div>
@@ -987,7 +1056,7 @@
       const loaderId = 'loader-' + Date.now();
       thread.insertAdjacentHTML(
         'beforeend',
-        `<div id="${loaderId}" class="loader-card"><span class="pulse"></span><span>Traduzindo pergunta com Gemini → Validando SQL → Consultando PostgreSQL (crm_opera)...</span></div>`
+        `<div id="${loaderId}" class="loader-card"><span class="pulse"></span><span>Traduzindo pergunta com Gemini (${escapeHtml(filterLabel)}) → Validando SQL → Consultando PostgreSQL (crm_opera)...</span></div>`
       );
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 
@@ -1011,7 +1080,7 @@
           );
           window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
         })
-        .askCopilot(question);
+        .askCopilot(question, selectedResorts.slice());
     }
 
     function renderResponseCard(res, idx) {

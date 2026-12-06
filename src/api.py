@@ -49,6 +49,22 @@ class UserAccessResponse(BaseModel):
 class AskRequest(BaseModel):
     email: str = Field(..., min_length=5, max_length=254)
     question: str = Field(..., min_length=3, max_length=1000)
+    resorts: Optional[list[str]] = Field(default=None)
+
+
+VALID_RESORTS: frozenset[str] = frozenset({"MAGNA", "CUMBUCO", "CHARME", "TAIBA"})
+
+
+def normalize_selected_resorts(resorts: Optional[list[str]]) -> list[str]:
+    """Filtra e ordena os códigos de resort válidos enviados pelo front-end."""
+    if not resorts:
+        return []
+    cleaned = []
+    for r in resorts:
+        code = str(r).strip().upper()
+        if code in VALID_RESORTS and code not in cleaned:
+            cleaned.append(code)
+    return cleaned
 
 
 class AskResponse(BaseModel):
@@ -291,10 +307,14 @@ async def ask_copilot(
 
     gemini = GeminiService(settings)
     validated_sql: Optional[str] = None
+    selected_resorts = normalize_selected_resorts(payload.resorts)
 
     try:
         # 1. Text-to-SQL (nenhum dado de hóspede vai para o Gemini nesta etapa)
-        sql_result = await gemini.question_to_sql(payload.question)
+        sql_result = await gemini.question_to_sql(
+            payload.question,
+            resorts=selected_resorts if selected_resorts and len(selected_resorts) < len(VALID_RESORTS) else None,
+        )
         raw_sql = sql_result.get("sql")
         if not raw_sql:
             elapsed = int((time.perf_counter() - started) * 1000)

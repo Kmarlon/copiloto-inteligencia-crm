@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from src.api import normalize_selected_resorts
 from src.config import Settings
 from src.gemini_service import resolve_llm_provider, resolve_openrouter_model
 from src.sql_guard import (
@@ -144,6 +145,13 @@ class TestCopilotSqlGuard(unittest.TestCase):
             settings.audit_pg_conninfo,
             "postgresql://admin:secret@postgres:5432/apps",
         )
+
+    def test_normalize_selected_resorts_filters_invalid_and_deduplicates(self) -> None:
+        self.assertEqual(
+            normalize_selected_resorts(["taiba", "CUMBUCO", "taiba", "INVALIDO"]),
+            ["TAIBA", "CUMBUCO"],
+        )
+        self.assertEqual(normalize_selected_resorts(None), [])
 
 
 if __name__ == "__main__":
