@@ -113,16 +113,70 @@
       letter-spacing: 0.4px;
     }
 
-    /* Quick prompt chips */
-    .chips-section { display: flex; flex-direction: column; gap: 8px; }
-    .chips-label { font-size: 12px; color: var(--muted); }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
+    /* Quick prompt tabs & chips */
+    .chips-section {
       background: var(--surface);
       border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .chips-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tabs {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 8px 12px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
       font-size: 12px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .tab-btn:hover { color: var(--fg); }
+    .tab-btn.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+    .toggle-chips-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11.5px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .toggle-chips-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+    .chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+    }
+    .chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 12px;
+      text-align: left;
+      line-height: 1.35;
       cursor: pointer;
       color: var(--fg);
       transition: border-color .15s, background .15s;
@@ -130,6 +184,18 @@
     .chip:hover {
       border-color: var(--primary);
       background: var(--surface-hover);
+    }
+    .chip strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg);
+      margin-bottom: 2px;
+    }
+    .chip span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
     }
 
     /* Chat Thread */
@@ -381,21 +447,14 @@
       </div>
 
       <div class="chips-section">
-        <div class="chips-label">Consultas sugeridas (clique para testar):</div>
-        <div class="chips">
-          <button class="chip" onclick="sendPreset('Quais hóspedes recorrentes (>2 check-outs) utilizaram a Escola de Kite em Cumbuco?')">
-            Hóspedes recorrentes que usaram Escola de Kite em Cumbuco
-          </button>
-          <button class="chip" onclick="sendPreset('Quais os Top 10 itens de A&B do Simphony mais consumidos no Carmel Taíba?')">
-            Top 10 itens de A&amp;B (Simphony) mais consumidos no Taíba
-          </button>
-          <button class="chip" onclick="sendPreset('Qual a receita e o ticket médio por canal de compra nos últimos 90 dias?')">
-            Receita e ticket médio por canal de compra (últimos 90 dias)
-          </button>
-          <button class="chip" onclick="sendPreset('Consumo de Spa Caudalie por resort')">
-            Consumo de Spa Caudalie por resort
-          </button>
+        <div class="chips-header">
+          <div class="tabs">
+            <button id="tab-marketing" class="tab-btn active" onclick="switchPromptTab('marketing')">Marketing &amp; CRM (10)</button>
+            <button id="tab-comercial" class="tab-btn" onclick="switchPromptTab('comercial')">Comercial &amp; Revenue (10)</button>
+          </div>
+          <button id="toggleChipsBtn" class="toggle-chips-btn" onclick="toggleChipsGrid()">Ocultar sugestões</button>
         </div>
+        <div id="chipsContainer" class="chips"></div>
       </div>
 
       <div id="thread" class="thread"></div>
@@ -415,7 +474,146 @@
 
   <script>
     let currentUser = null;
+    let activePromptTab = 'marketing';
+    let chipsCollapsed = false;
     const historyItems = [];
+
+    const PROMPT_GROUPS = {
+      marketing: [
+        {
+          title: 'Cross-sell para o Taíba',
+          sub: 'Recorrentes de Charme/Cumbuco que nunca foram ao Taíba',
+          prompt: 'Liste hóspedes recorrentes (>2 check-outs) que já ficaram no Charme ou Cumbuco, mas nunca se hospedaram no Taíba, com e-mail e total de check-outs'
+        },
+        {
+          title: 'Hóspedes Multi-Resort',
+          sub: 'Embaixadores que já ficaram em 2+ unidades',
+          prompt: 'Quais hóspedes já se hospedaram em 2 ou mais resorts diferentes da rede Carmel? Liste nome, e-mail, resorts hospedados e total de check-outs'
+        },
+        {
+          title: 'Reativação de VIPs Inativos',
+          sub: 'Recorrentes sem check-out há mais de 12 meses',
+          prompt: 'Quais hóspedes recorrentes (>2 check-outs) não fazem check-out há mais de 12 meses? Liste nome, e-mail, último check-out e destinos'
+        },
+        {
+          title: 'Recuperação de Cancelamentos',
+          sub: 'Reservas canceladas nos últimos 90 dias',
+          prompt: 'Liste os hóspedes com reservas canceladas nos últimos 90 dias, com nome, e-mail, resort, data de check-in prevista e valor da reserva'
+        },
+        {
+          title: 'Origem Geográfica (Mídia Paga)',
+          sub: 'Top 15 cidades e estados por resort',
+          prompt: 'Qual o Top 15 cidades e estados de origem dos hóspedes por resort com quantidade de hóspedes e receita total?'
+        },
+        {
+          title: 'Persona Demográfica',
+          sub: 'Faixa etária, sexo e estado civil por resort',
+          prompt: 'Qual a distribuição de hóspedes por faixa etária, sexo e estado civil em cada resort?'
+        },
+        {
+          title: 'Família vs. Casal / Adultos',
+          sub: 'Reservas com crianças vs. somente adultos',
+          prompt: 'Compare quantidade de reservas, permanência média (room nights) e ticket médio de viagens com crianças versus somente adultos por resort'
+        },
+        {
+          title: 'Público Kitesurf (Cumbuco)',
+          sub: 'Recorrentes que usaram a Escola de Kite',
+          prompt: 'Liste os hóspedes recorrentes (>2 check-outs) que utilizaram a Escola de Kite em Cumbuco, com e-mail, check-outs e último check-in'
+        },
+        {
+          title: 'Amantes de SPA Caudalie',
+          sub: 'Recorrentes com SPA no Charme ou Taíba (12m)',
+          prompt: 'Liste os hóspedes recorrentes que utilizaram SPA no Charme ou Taíba nos últimos 12 meses, com e-mail e valor total das reservas'
+        },
+        {
+          title: 'Vinhos & Drinks (Simphony)',
+          sub: 'Recorrentes p/ convite de jantar harmonizado',
+          prompt: 'Quais hóspedes recorrentes mais consomem vinhos, espumantes ou drinks no Simphony? Liste nome, e-mail, resort, item e valor consumido'
+        }
+      ],
+      comercial: [
+        {
+          title: 'Receita & Diária Média (ADR)',
+          sub: 'Receita, room nights e ADR por resort (12m)',
+          prompt: 'Compare receita total, quantidade de reservas, room nights, ticket médio e diária média (valor_reserva dividido por room_nights) por resort nos últimos 12 meses'
+        },
+        {
+          title: 'Venda Direta vs. OTAs',
+          sub: 'Receita, room nights e ticket por canal (90d)',
+          prompt: 'Compare receita total, reservas, room nights e ticket médio por canal de compra nos últimos 90 dias'
+        },
+        {
+          title: 'Lead Time & Permanência (LOS)',
+          sub: 'Antecedência de compra e noites por canal',
+          prompt: 'Qual a antecedência média de compra em dias e a permanência média (room nights) por resort e canal de compra?'
+        },
+        {
+          title: 'Top 10 Tarifas do Ano',
+          sub: 'Tarifas líderes em receita e ticket médio',
+          prompt: 'Quais as 10 tarifas utilizadas que mais geraram receita neste ano, com quantidade de reservas, room nights e ticket médio?'
+        },
+        {
+          title: 'Taxa de Cancelamento',
+          sub: '% de canceladas/no-show por canal e resort',
+          prompt: 'Qual o percentual de reservas canceladas ou no-show por canal de compra e por resort nos últimos 6 meses?'
+        },
+        {
+          title: 'Sazonalidade Mensal da Rede',
+          sub: 'Evolução de reservas, diárias e receita (12m)',
+          prompt: 'Mostre a evolução mensal de reservas efetivas, room nights e receita total da rede Carmel nos últimos 12 meses ordenados por mês'
+        },
+        {
+          title: 'Adesão a Experiências',
+          sub: 'Taxa de SPA, Kite, Restaurante e Gastronomia',
+          prompt: 'Compare por resort a taxa percentual de reservas que utilizaram SPA, Restaurante, Escola de Kite, Experiências Gastronômicas e Experiências Adicionais'
+        },
+        {
+          title: 'Impacto do Upsell no Ticket',
+          sub: 'Ticket médio com vs. sem SPA/Experiências',
+          prompt: 'Qual a diferença de ticket médio e permanência média (room nights) entre reservas que utilizaram SPA ou Experiências Adicionais versus as que não utilizaram?'
+        },
+        {
+          title: 'Top 20 Clientes VIP (LTV)',
+          sub: 'Maior faturamento acumulado na rede Carmel',
+          prompt: 'Quais os 20 hóspedes com maior valor acumulado em reservas efetivas na rede Carmel? Liste nome, e-mail, check-outs, resorts e valor total'
+        },
+        {
+          title: 'Top 15 Itens A&B (Simphony)',
+          sub: 'Itens que mais geram receita por resort',
+          prompt: 'Quais os 15 itens de alimentos e bebidas do Simphony que mais geraram receita por resort, com quantidade consumida e comandas?'
+        }
+      ]
+    };
+
+    function renderPromptChips() {
+      const container = document.getElementById('chipsContainer');
+      const items = PROMPT_GROUPS[activePromptTab] || [];
+      container.innerHTML = items.map(function(item, i) {
+        return `<button class="chip" onclick="sendGroupPreset('${activePromptTab}', ${i})"><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.sub)}</span></button>`;
+      }).join('');
+    }
+
+    function switchPromptTab(tabKey) {
+      activePromptTab = tabKey;
+      document.getElementById('tab-marketing').classList.toggle('active', tabKey === 'marketing');
+      document.getElementById('tab-comercial').classList.toggle('active', tabKey === 'comercial');
+      if (chipsCollapsed) {
+        toggleChipsGrid();
+      }
+      renderPromptChips();
+    }
+
+    function toggleChipsGrid() {
+      chipsCollapsed = !chipsCollapsed;
+      document.getElementById('chipsContainer').classList.toggle('hidden', chipsCollapsed);
+      document.getElementById('toggleChipsBtn').textContent = chipsCollapsed ? 'Mostrar sugestões' : 'Ocultar sugestões';
+    }
+
+    function sendGroupPreset(group, index) {
+      const item = (PROMPT_GROUPS[group] || [])[index];
+      if (!item) return;
+      sendPreset(item.prompt);
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -448,6 +646,7 @@
           }
 
           document.getElementById('appView').classList.remove('hidden');
+          renderPromptChips();
         })
         .withFailureHandler(function(err) {
           document.getElementById('blockedMessage').textContent = err.message || String(err);
