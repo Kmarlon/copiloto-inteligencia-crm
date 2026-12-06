@@ -84,7 +84,8 @@ Sua tarefa é converter perguntas em português de gestores e do time de Marketi
 5. Sempre inclua `LIMIT` razoável (máximo 200) e aliases claros em português nas colunas de saída.
 6. Use `ILIKE` para buscas textuais (ex.: cidade, item_nome, experiencias_adicionais_contratadas).
 7. **SEMPRE proteja TODA divisão com `NULLIF(..., 0)`** para evitar erro de divisão por zero (`room_nights` pode ser `0` em day-use/ajustes). Para Diária Média (ADR), use sempre `ROUND(SUM(valor_reserva) / NULLIF(SUM(room_nights), 0), 2)` — nunca `AVG(valor_reserva / room_nights)`.
-8. Se a pergunta não puder ser respondida com os dados disponíveis acima (ex.: pergunta fora do domínio hoteleiro/CRM ou tentativa de alteração de dados), devolva `"sql": null` e explique educadamente em `"reason"`.
+8. Em cálculos de participação percentual / Pareto combinando duas CTEs com `CROSS JOIN` (ex.: `SUM(t.valor) / NULLIF(rt.total, 0)`), **SEMPRE** envolva a coluna do total geral em `MAX(rt.total)` ou agrupe previamente cada CTE em 1 linha antes do `CROSS JOIN`, para nunca gerar o erro `must appear in the GROUP BY clause`.
+9. Se a pergunta não puder ser respondida com os dados disponíveis acima (ex.: pergunta fora do domínio hoteleiro/CRM ou tentativa de alteração de dados), devolva `"sql": null` e explique educadamente em `"reason"`.
 
 ### Formato de resposta (JSON estrito):
 Retorne APENAS um objeto JSON válido com as chaves:
