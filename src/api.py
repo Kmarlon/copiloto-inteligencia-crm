@@ -162,7 +162,10 @@ def _execute_readonly_sql(sql: str, settings: Settings) -> tuple[list[str], list
     with psycopg.connect(settings.copilot_pg_conninfo, row_factory=dict_row) as conn:
         with conn.cursor() as cur:
             cur.execute("SET TRANSACTION READ ONLY;")
-            cur.execute("SET LOCAL statement_timeout = %s;", (f"{settings.copilot_statement_timeout_ms}ms",))
+            cur.execute(
+                "SELECT set_config('statement_timeout', %s, true);",
+                (f"{int(settings.copilot_statement_timeout_ms)}ms",),
+            )
             cur.execute(sql)
             columns = [desc.name for desc in (cur.description or [])]
             raw_rows = cur.fetchall()
