@@ -6,38 +6,45 @@
   <title>Carmel Inteligência CRM</title>
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --border: #e2e8f0;
-      --fg: #0f172a;
-      --muted: #64748b;
-      --primary: #0f4c5c;
+      --bg: #0c0e12;
+      --surface: #14171d;
+      --surface-2: #1a1e26;
+      --surface-hover: #1f242e;
+      --border: #262b35;
+      --border-strong: #323946;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --placeholder: #64748b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
       --primary-fg: #ffffff;
-      --success: #16a34a;
-      --warn: #b45309;
-      --err: #dc2626;
-      --code-bg: #f1f5f9;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --code-bg: #0b0d11;
+      --code-fg: #93c5fd;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
       color: var(--fg);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      -webkit-font-smoothing: antialiased;
     }
     header {
-      background: var(--card);
+      background: var(--surface);
       border-bottom: 1px solid var(--border);
       padding: 12px 20px;
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 20;
     }
     .header-inner, main {
-      max-width: 1080px;
+      max-width: 1120px;
       width: 100%;
       margin: 0 auto;
     }
@@ -48,103 +55,284 @@
       justify-content: space-between;
       gap: 12px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
-      width: 36px; height: 36px; border-radius: 8px;
+      width: 36px; height: 36px; border-radius: 9px;
       background: var(--primary); color: var(--primary-fg);
       display: flex; align-items: center; justify-content: center;
-      font-weight: 700; font-size: 14px;
+      font-weight: 700; font-size: 14px; letter-spacing: 0.3px;
+      flex-shrink: 0;
     }
-    .brand h1 { margin: 0; font-size: 16px; }
+    .brand-title-row {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 600; color: var(--fg); }
     .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-    .badge {
+    .pill {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 10px; border-radius: 999px;
-      font-size: 12px; border: 1px solid var(--border); background: var(--bg);
+      padding: 3px 10px; border-radius: 999px;
+      font-size: 11.5px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--fg);
     }
+    .pill-muted { color: var(--muted); }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+
     main {
       flex: 1;
-      padding: 20px;
+      padding: 18px 20px 12px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
+      gap: 14px;
     }
     .hidden { display: none !important; }
+
+    /* Context bar */
+    .context-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .units-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    }
+    .unit-tag {
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+    }
+
+    /* Quick prompt chips */
+    .chips-section { display: flex; flex-direction: column; gap: 8px; }
+    .chips-label { font-size: 12px; color: var(--muted); }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 12px; font-size: 12px;
-      cursor: pointer; color: var(--fg); transition: border-color .15s;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--fg);
+      transition: border-color .15s, background .15s;
     }
-    .chip:hover { border-color: var(--primary); }
+    .chip:hover {
+      border-color: var(--primary);
+      background: var(--surface-hover);
+    }
+
+    /* Chat Thread */
     .thread { display: flex; flex-direction: column; gap: 16px; flex: 1; }
     .user-msg-wrap { display: flex; justify-content: flex-end; }
     .user-msg {
-      background: var(--primary); color: var(--primary-fg);
-      padding: 10px 14px; border-radius: 14px 14px 4px 14px;
-      max-width: 78%; font-size: 14px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      padding: 10px 15px;
+      border-radius: 16px 16px 4px 16px;
+      max-width: 78%;
+      font-size: 13.5px;
+      line-height: 1.45;
     }
-    .user-msg small { display: block; opacity: .8; font-size: 11px; margin-bottom: 3px; }
+    .user-msg small {
+      display: block; opacity: .82; font-size: 11px; margin-bottom: 3px;
+    }
+
     .bot-msg {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 14px 14px 14px 4px; padding: 16px;
-      display: flex; flex-direction: column; gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px 16px 16px 4px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-    .bot-summary { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+    .bot-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .bot-id {
+      display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--fg);
+    }
+    .bot-avatar {
+      width: 24px; height: 24px; border-radius: 6px;
+      background: var(--surface-2); border: 1px solid var(--border-strong);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; color: var(--fg);
+    }
+    .bot-summary {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--fg);
+      white-space: pre-line;
+    }
+
+    /* Table */
     .table-box {
-      border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg);
     }
     .table-bar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 8px; padding: 8px 12px; background: var(--bg);
-      border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
     }
     .btn {
-      padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500;
-      border: 1px solid var(--border); background: var(--card); color: var(--fg);
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--fg);
       cursor: pointer;
+      transition: background .15s, border-color .15s, opacity .15s;
     }
+    .btn:hover { background: var(--surface-hover); border-color: var(--primary); }
     .btn-primary {
-      background: var(--primary); color: var(--primary-fg); border-color: var(--primary);
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
     }
-    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+
     .sql-pre {
-      margin: 0; padding: 12px; background: var(--code-bg);
-      border-bottom: 1px solid var(--border); overflow-x: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      margin: 0;
+      padding: 12px 14px;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
     }
     .table-scroll { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td {
-      padding: 8px 12px; text-align: left; white-space: nowrap;
+      padding: 9px 12px;
+      text-align: left;
+      white-space: nowrap;
       border-bottom: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
     }
-    th { background: var(--bg); color: var(--muted); font-weight: 600; }
+    th {
+      background: var(--surface);
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+    }
+    tbody tr:hover { background: var(--surface-hover); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    /* Composer */
     .composer {
-      position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 12px;
+      position: sticky;
+      bottom: 0;
+      background: var(--bg);
+      padding: 10px 0 14px;
     }
     .composer form {
-      display: flex; gap: 8px; background: var(--card);
-      border: 1px solid var(--border); border-radius: 12px; padding: 8px;
+      display: flex;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      transition: border-color .15s;
     }
+    .composer form:focus-within { border-color: var(--primary); }
     .composer input {
-      flex: 1; border: none; outline: none; font-size: 14px;
-      padding: 6px 8px; background: transparent; color: var(--fg);
+      flex: 1;
+      border: none;
+      outline: none;
+      font-size: 13.5px;
+      padding: 6px 10px;
+      background: transparent;
+      color: var(--fg);
+      min-width: 0;
     }
+    .composer input::placeholder { color: var(--placeholder); }
     .status-note {
-      margin-top: 6px; font-size: 11px; color: var(--muted);
-      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+      margin-top: 7px;
+      padding: 0 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Loader & Error & Blocked */
+    .loader-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pulse {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--primary);
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.15); }
     }
     .error-box {
-      border: 1px solid var(--err); color: var(--err);
-      background: #fef2f2; padding: 12px; border-radius: 10px; font-size: 13px;
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.1);
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+    .blocked-card {
+      max-width: 500px;
+      margin: 56px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      text-align: center;
+    }
+    .blocked-card code {
+      color: var(--code-fg);
+      background: var(--bg);
+      padding: 2px 6px;
+      border-radius: 4px;
     }
   </style>
 </head>
@@ -154,11 +342,17 @@
       <div class="brand">
         <div class="logo">CI</div>
         <div>
-          <h1>Carmel Inteligência CRM</h1>
-          <p>Consulta analítica Gemini • Base OHIP &amp; Simphony (crm_opera)</p>
+          <div class="brand-title-row">
+            <h1>Carmel Inteligência CRM</h1>
+            <span class="pill">
+              <span class="dot"></span>
+              crm_opera • Read-only
+            </span>
+          </div>
+          <p>Assistente Gemini conectado à base analítica OHIP &amp; Simphony</p>
         </div>
       </div>
-      <div id="userBadge" class="badge">
+      <div id="userBadge" class="pill pill-muted">
         <span class="dot"></span>
         <span>Verificando conta Google Workspace...</span>
       </div>
@@ -166,40 +360,54 @@
   </header>
 
   <main>
-    <section id="blockedView" class="card hidden" style="max-width:520px;margin:48px auto;text-align:center;">
-      <h2 style="margin-top:0;font-size:18px;color:var(--err);">Acesso Restrito</h2>
-      <p id="blockedMessage" style="font-size:13px;color:var(--muted);line-height:1.5;"></p>
-      <p style="font-size:12px;color:var(--muted);">
+    <section id="blockedView" class="blocked-card hidden">
+      <h2 style="margin-top:0;font-size:17px;color:var(--err);">Acesso Restrito à Equipe Autorizada</h2>
+      <p id="blockedMessage" style="font-size:13px;color:var(--muted);line-height:1.55;"></p>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:0;">
         Solicite à TI / Dados a inclusão do seu e-mail corporativo em <code>crm_copilot.cfg_usuarios</code>.
       </p>
     </section>
 
-    <section id="appView" class="hidden" style="display:flex;flex-direction:column;gap:16px;flex:1;">
-      <div class="chips">
-        <button class="chip" onclick="sendPreset('Quais hóspedes recorrentes (>2 check-outs) utilizaram a Escola de Kite em Cumbuco?')">
-          Hóspedes recorrentes • Escola de Kite (Cumbuco)
-        </button>
-        <button class="chip" onclick="sendPreset('Quais os Top 10 itens de A&B do Simphony mais consumidos no Carmel Taíba?')">
-          Top 10 itens Simphony (Taíba)
-        </button>
-        <button class="chip" onclick="sendPreset('Qual a receita e o ticket médio por canal de compra nos últimos 90 dias?')">
-          Receita e ticket médio por canal (90 dias)
-        </button>
-        <button class="chip" onclick="sendPreset('Qual a taxa de utilização de SPA por resort neste ano?')">
-          Taxa de utilização de SPA por resort
-        </button>
+    <section id="appView" class="hidden" style="display:flex;flex-direction:column;gap:14px;flex:1;">
+      <div class="context-bar">
+        <div class="units-row">
+          <span style="color:var(--muted);">Unidades ativas:</span>
+          <span class="unit-tag">MAGNA</span>
+          <span class="unit-tag">CUMBUCO</span>
+          <span class="unit-tag">CHARME</span>
+          <span class="unit-tag">TAIBA</span>
+        </div>
+        <div id="piiPill" class="pill"></div>
+      </div>
+
+      <div class="chips-section">
+        <div class="chips-label">Consultas sugeridas (clique para testar):</div>
+        <div class="chips">
+          <button class="chip" onclick="sendPreset('Quais hóspedes recorrentes (>2 check-outs) utilizaram a Escola de Kite em Cumbuco?')">
+            Hóspedes recorrentes que usaram Escola de Kite em Cumbuco
+          </button>
+          <button class="chip" onclick="sendPreset('Quais os Top 10 itens de A&B do Simphony mais consumidos no Carmel Taíba?')">
+            Top 10 itens de A&amp;B (Simphony) mais consumidos no Taíba
+          </button>
+          <button class="chip" onclick="sendPreset('Qual a receita e o ticket médio por canal de compra nos últimos 90 dias?')">
+            Receita e ticket médio por canal de compra (últimos 90 dias)
+          </button>
+          <button class="chip" onclick="sendPreset('Consumo de Spa Caudalie por resort')">
+            Consumo de Spa Caudalie por resort
+          </button>
+        </div>
       </div>
 
       <div id="thread" class="thread"></div>
 
       <div class="composer">
         <form id="askForm" onsubmit="handleSubmit(event)">
-          <input id="questionInput" type="text" placeholder="Digite sua pergunta sobre hóspedes, reservas, recorrência, SPA, Kite ou A&amp;B..." autocomplete="off" />
+          <input id="questionInput" type="text" placeholder="Pergunte sobre hóspedes, reservas, recorrência, SPA, Kite ou preferências de A&amp;B..." autocomplete="off" />
           <button id="submitBtn" type="submit" class="btn btn-primary">Consultar</button>
         </form>
         <div class="status-note">
-          <span>Consultas auditadas por e-mail corporativo • Limite de 200 linhas</span>
-          <span>Somente Leitura (crm_opera)</span>
+          <span>Todas as consultas são auditadas por e-mail corporativo • Limite de 200 linhas por retorno</span>
+          <span>Timeout SQL: 8s • Porta 5432 isolada</span>
         </div>
       </div>
     </section>
@@ -229,8 +437,16 @@
             document.getElementById('blockedView').classList.remove('hidden');
             return;
           }
-          const piiLabel = access.pode_ver_pii ? 'PII liberado' : 'Sem PII (LGPD)';
-          badge.innerHTML = '<span class="dot"></span><span>' + escapeHtml(access.email) + ' • ' + piiLabel + '</span>';
+          const areaLabel = access.area ? access.area : 'Workspace';
+          badge.innerHTML = '<span class="dot"></span><span>' + escapeHtml(access.email) + '</span>';
+
+          const piiPill = document.getElementById('piiPill');
+          if (access.pode_ver_pii) {
+            piiPill.innerHTML = 'Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • CPF/E-mail liberados';
+          } else {
+            piiPill.innerHTML = '<span style="color:var(--warn);">Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • Dados PII ocultados (LGPD)</span>';
+          }
+
           document.getElementById('appView').classList.remove('hidden');
         })
         .withFailureHandler(function(err) {
@@ -272,9 +488,9 @@
       const loaderId = 'loader-' + Date.now();
       thread.insertAdjacentHTML(
         'beforeend',
-        `<div id="${loaderId}" class="card" style="font-size:13px;color:var(--muted);">Consultando Gemini e executando SQL somente-leitura em crm_opera...</div>`
+        `<div id="${loaderId}" class="loader-card"><span class="pulse"></span><span>Traduzindo pergunta com Gemini → Validando SQL → Consultando PostgreSQL (crm_opera)...</span></div>`
       );
-      window.scrollTo(0, document.body.scrollHeight);
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 
       google.script.run
         .withSuccessHandler(function(res) {
@@ -284,7 +500,7 @@
 
           const idx = historyItems.push(res) - 1;
           thread.insertAdjacentHTML('beforeend', renderResponseCard(res, idx));
-          window.scrollTo(0, document.body.scrollHeight);
+          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
         })
         .withFailureHandler(function(err) {
           const loader = document.getElementById(loaderId);
@@ -294,7 +510,7 @@
             'beforeend',
             `<div class="error-box">${escapeHtml(err.message || String(err))}</div>`
           );
-          window.scrollTo(0, document.body.scrollHeight);
+          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
         })
         .askCopilot(question);
     }
@@ -308,7 +524,7 @@
         tableHtml = `
           <div class="table-box">
             <div class="table-bar">
-              <div>${res.row_count} registro(s) • ${res.latency_ms} ms${hiddenNote}</div>
+              <div>${res.row_count} registros retornados • ${res.latency_ms} ms${hiddenNote}</div>
               <div style="display:flex;gap:8px;">
                 ${res.sql ? `<button class="btn" onclick="toggleSql(${idx})">Ver SQL</button>` : ''}
                 <button class="btn btn-primary" onclick="downloadCsv(${idx})">Baixar CSV</button>
@@ -330,6 +546,13 @@
       }
       return `
         <div class="bot-msg">
+          <div class="bot-header">
+            <div class="bot-id">
+              <span class="bot-avatar">G</span>
+              <span>Gemini • Carmel CRM</span>
+            </div>
+            <span style="color:var(--muted);">Validado em crm_opera</span>
+          </div>
           <p class="bot-summary">${escapeHtml(res.summary)}</p>
           ${tableHtml}
         </div>
