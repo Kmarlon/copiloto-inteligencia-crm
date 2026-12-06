@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -134,11 +135,28 @@ class GeminiService:
             "X-Title": "Carmel Inteligencia CRM",
         }
 
+        resp: Optional[httpx.Response] = None
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, headers=headers, json=payload)
+            for attempt in range(3):
+                resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code not in {429, 502, 503, 504} or attempt == 2:
+                    break
+                wait_sec = 1.5 * (attempt + 1)
+                logger.warning(
+                    "OpenRouter HTTP %s (tentativa %d/3); aguardando %.1fs...",
+                    resp.status_code,
+                    attempt + 1,
+                    wait_sec,
+                )
+                await asyncio.sleep(wait_sec)
 
+        assert resp is not None
         if resp.status_code >= 400:
             logger.error("Erro OpenRouter API (%s): %s", resp.status_code, resp.text[:400])
+            if resp.status_code == 429:
+                raise GeminiServiceError(
+                    "Limite temporário de requisições do OpenRouter atingido (HTTP 429). Aguarde alguns segundos e tente novamente."
+                )
             raise GeminiServiceError(f"Falha ao consultar OpenRouter API (HTTP {resp.status_code}).")
 
         data = resp.json()

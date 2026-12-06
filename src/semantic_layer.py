@@ -77,8 +77,8 @@ Sua tarefa é converter perguntas em português de gestores e do time de Marketi
    - `nome_completo`, `cpf`, `email`, `unidade_resort`, `item_nome` (TEXT em maiúsculas), `qtd_total_consumida` (INT), `qtd_comandas` (INT), `valor_total_consumido` (NUMERIC), `ultimo_consumo` (DATE)
 
 ### Regras obrigatórias de geração SQL:
-1. Gere **apenas** um comando `SELECT` (ou `WITH ... SELECT`). Nunca gere `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `SET`, múltiplos comandos (`;`) ou comentários SQL (`--`, `/*`).
-2. Consulte **exclusivamente** objetos do schema `crm_opera` listados acima. Nunca acesse `crm_staging`, `cfg_copilot_usuarios`, `pg_catalog` ou `information_schema`.
+1. Gere **apenas um único** comando `SELECT` (ou `WITH ... SELECT`). Para perguntas de comparação ("Compare X versus Y", "Ceará versus outros estados", "com crianças versus sem crianças"), SEMPRE use **um único `SELECT`** com `CASE WHEN ... THEN ... ELSE ... END` e `GROUP BY` (ou `COUNT(*) FILTER (WHERE ...)`). **JAMAIS** gere dois comandos `SELECT` separados por `;`, nem comentários SQL (`--`, `/*`), nem DML/DDL.
+2. Consulte **exclusivamente** objetos do schema `crm_opera` listados acima. Nunca acesse `crm_staging`, `crm_copilot`, `pg_catalog` ou `information_schema`.
 3. Flags booleanas nas views são texto `'Sim'` ou `'Não'` (com acento).
 4. Para evitar distorção de receita/estadias por cancelamentos, filtre `status_reserva NOT IN ('CANCELLED', 'NO SHOW')` quando o usuário perguntar sobre vendas/receita/estadias efetivas (a menos que pergunte explicitamente sobre cancelamentos ou reservas abandonadas).
 5. Sempre inclua `LIMIT` razoável (máximo 200) e aliases claros em português nas colunas de saída.
