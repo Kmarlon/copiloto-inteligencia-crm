@@ -20,6 +20,17 @@ class TestCopilotSqlGuard(unittest.TestCase):
         self.assertTrue(validated.endswith("LIMIT 200"))
         self.assertNotIn(";", validated)
 
+    def test_valid_select_with_portuguese_quoted_aliases(self) -> None:
+        sql = (
+            'SELECT nome_completo AS "Nome do Hóspede", '
+            'SUM(valor_reserva) AS "Valor Total do SPA" '
+            "FROM crm_opera.vw_crm_hospede_360 "
+            "WHERE utilizou_spa = 'Sim' GROUP BY 1 LIMIT 50;"
+        )
+        validated = validate_and_enforce_sql(sql, max_rows=200)
+        self.assertIn('"Nome do Hóspede"', validated)
+        self.assertIn("LIMIT 50", validated)
+
     def test_valid_cte_select(self) -> None:
         sql = """
         WITH base AS (

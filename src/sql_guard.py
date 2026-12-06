@@ -18,11 +18,11 @@ class SQLValidationError(ValueError):
 _FORBIDDEN_KEYWORDS_RE = re.compile(
     r"\b("
     r"insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|"
-    r"execute|call|do|set|reset|vacuum|analyze|cluster|reindex|lock|"
+    r"execute|call|set|reset|vacuum|analyze|cluster|reindex|lock|"
     r"merge|replace|comment|security|listen|notify|prepare|deallocate|"
     r"pg_sleep|pg_terminate_backend|pg_cancel_backend|pg_read_file|"
     r"pg_ls_dir|dblink|lo_import|lo_export"
-    r")\b",
+    r")\b|\bdo\s*\$",
     re.IGNORECASE,
 )
 
@@ -65,30 +65,32 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
 
     sql = _strip_markdown_fences(raw_sql)
 
-    # Remove no máximo um ponto-e-vírgula final
-    if sql.endswith(";"):
-        sql = sql[:-1].rstrip()
+    # Remove no máximo um ponto-e-vírgula final (ou espaços/ponto-e-vírgula sobrando no fim)
+    sql = sql.rstrip().rstrip(";").rstrip()
 
-    if ";" in sql:
+    # Remove literais entre aspas simples e aliases entre aspas duplas para evitar falsos
+    # positivos com palavras em português (ex.: AS "Nome do Hóspede", AS "Valor do SPA")
+    sql_without_strings = re.sub(r"'(?:''|[^'])*'", "''", sql)
+    sql_for_inspection = re.sub(r'"(?:""|[^"])*"', '""', sql_without_strings)
+
+    if ";" in sql_for_inspection:
         raise SQLValidationError("Múltiplos comandos SQL não são permitidos.")
 
-    if "--" in sql or "/*" in sql or "*/" in sql:
+    if "--" in sql_for_inspection or "/*" in sql_for_inspection or "*/" in sql_for_inspection:
         raise SQLValidationError("Comentários SQL não são permitidos por política de segurança.")
 
-    first_token = sql.split(None, 1)[0].upper()
+    first_token = sql_for_inspection.split(None, 1)[0].upper()
     if first_token not in {"SELECT", "WITH"}:
         raise SQLValidationError("Apenas consultas de leitura (SELECT / WITH) são permitidas.")
 
-    # Remove literais entre aspas simples para checagem de palavras-chave sem falsos positivos
-    sql_without_strings = re.sub(r"'(?:''|[^'])*'", "''", sql)
-
-    forbidden_kw = _FORBIDDEN_KEYWORDS_RE.search(sql_without_strings)
+    forbidden_kw = _FORBIDDEN_KEYWORDS_RE.search(sql_for_inspection)
     if forbidden_kw:
+        matched = forbidden_kw.group(1) or forbidden_kw.group(0)
         raise SQLValidationError(
-            f"Comando/função não permitida detectada no SQL: '{forbidden_kw.group(1)}'."
+            f"Comando/função não permitida detectada no SQL: '{matched}'."
         )
 
-    forbidden_schema = _FORBIDDEN_SCHEMAS_RE.search(sql_without_strings)
+    forbidden_schema = _FORBIDDEN_SCHEMAS_RE.search(sql_for_inspection)
     if forbidden_schema:
         raise SQLValidationError(
             f"Acesso ao objeto/schema '{forbidden_schema.group(1)}' é proibido."
@@ -97,10 +99,10 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
     # Extrai nomes de CTEs (WITH nome AS (...)) para não confundir com nomes de tabela
     cte_names = {
         m.group(1).lower()
-        for m in re.finditer(r"(?:\bwith|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", sql_without_strings, re.IGNORECASE)
+        for m in re.finditer(r"(?:\bwith|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", sql_for_inspection, re.IGNORECASE)
     }
 
-    referenced_relations = [m.group(1).lower() for m in _FROM_JOIN_RE.finditer(sql_without_strings)]
+    referenced_relations = [m.group(1).lower() for m in _FROM_JOIN_RE.finditer(sql_for_inspection)]
     if not referenced_relations:
         raise SQLValidationError("A consulta precisa referenciar ao menos uma view/tabela de crm_opera.")
 
@@ -117,7 +119,7 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
             )
 
     # Garante LIMIT <= max_rows
-    limit_matches = list(_LIMIT_RE.finditer(sql_without_strings))
+    limit_matches = list(_LIMIT_RE.finditer(sql_for_inspection))
     if not limit_matches:
         sql = f"{sql}\nLIMIT {max_rows}"
     else:
