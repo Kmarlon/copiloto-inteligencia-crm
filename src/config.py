@@ -17,14 +17,26 @@ class Settings(BaseSettings):
     # --- Autenticação da API ---
     copilot_api_key: str = Field(default="", alias="COPILOT_API_KEY")
 
-    # --- Gemini API ---
+    # --- LLM (Gemini API nativa ou OpenRouter para testes) ---
+    copilot_llm_provider: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("COPILOT_LLM_PROVIDER", "LLM_PROVIDER"),
+    )
     copilot_gemini_api_key: str = Field(
         default="",
-        validation_alias=AliasChoices("COPILOT_GEMINI_API_KEY", "GEMINI_API_KEY"),
+        validation_alias=AliasChoices(
+            "COPILOT_GEMINI_API_KEY",
+            "OPENROUTER_API_KEY",
+            "GEMINI_API_KEY",
+        ),
     )
     copilot_gemini_model: str = Field(
         default="gemini-2.5-flash",
-        alias="COPILOT_GEMINI_MODEL",
+        validation_alias=AliasChoices("COPILOT_GEMINI_MODEL", "LLM_MODEL"),
+    )
+    copilot_openrouter_base_url: str = Field(
+        default="https://openrouter.ai/api/v1",
+        alias="COPILOT_OPENROUTER_BASE_URL",
     )
 
     # --- PostgreSQL (Rede interna Docker db-net) ---

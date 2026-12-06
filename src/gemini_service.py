@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, Optional
 
 import httpx
@@ -15,23 +16,51 @@ GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
 class GeminiServiceError(RuntimeError):
-    """Erro na comunicação com a Gemini API."""
+    """Erro na comunicação com o provedor LLM (Gemini API ou OpenRouter)."""
+
+
+def resolve_llm_provider(provider_setting: str, api_key: str) -> str:
+    """Detecta automaticamente OpenRouter se a chave começar com `sk-or-`."""
+    cleaned = (provider_setting or "auto").strip().lower()
+    if cleaned in {"openrouter", "gemini"}:
+        return cleaned
+    if (api_key or "").strip().startswith("sk-or-"):
+        return "openrouter"
+    return "gemini"
+
+
+def resolve_openrouter_model(model: str) -> str:
+    """Garante prefixo `google/` para modelos Gemini no OpenRouter (ex.: google/gemini-2.5-flash-lite)."""
+    cleaned = (model or "google/gemini-2.5-flash-lite").strip()
+    if "/" not in cleaned and cleaned.lower().startswith("gemini"):
+        return f"google/{cleaned}"
+    return cleaned
+
+
+def _strip_json_fences(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    return text.strip()
 
 
 class GeminiService:
-    """Cliente enxuto para a Gemini API (Text-to-SQL + Resumo Executivo Zero-PII)."""
+    """Cliente enxuto compatível com Gemini API nativa e OpenRouter (Text-to-SQL + Resumo Zero-PII)."""
 
     def __init__(self, settings: Settings) -> None:
-        self.api_key = settings.copilot_gemini_api_key
-        self.model = settings.copilot_gemini_model
+        self.api_key = settings.copilot_gemini_api_key.strip()
+        self.model = settings.copilot_gemini_model.strip()
+        self.provider = resolve_llm_provider(settings.copilot_llm_provider, self.api_key)
+        self.openrouter_base_url = settings.copilot_openrouter_base_url.rstrip("/")
 
     def _ensure_configured(self) -> None:
         if not self.api_key:
             raise GeminiServiceError(
-                "COPILOT_GEMINI_API_KEY não configurada no ambiente do container."
+                "COPILOT_GEMINI_API_KEY (ou OPENROUTER_API_KEY) não configurada no ambiente do container."
             )
 
-    async def _generate(
+    async def _generate_gemini(
         self,
         *,
         system_instruction: str,
@@ -39,7 +68,6 @@ class GeminiService:
         json_mode: bool = False,
         temperature: float = 0.1,
     ) -> str:
-        self._ensure_configured()
         url = f"{GEMINI_API_BASE}/{self.model}:generateContent"
 
         generation_config: dict[str, Any] = {
@@ -77,6 +105,80 @@ class GeminiService:
             raise GeminiServiceError("Resposta vazia retornada pelo Gemini.")
         return text
 
+    async def _generate_openrouter(
+        self,
+        *,
+        system_instruction: str,
+        user_prompt: str,
+        json_mode: bool = False,
+        temperature: float = 0.1,
+    ) -> str:
+        url = f"{self.openrouter_base_url}/chat/completions"
+        model_id = resolve_openrouter_model(self.model)
+
+        payload: dict[str, Any] = {
+            "model": model_id,
+            "messages": [
+                {"role": "system", "content": system_instruction},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": temperature,
+            "max_tokens": 1200,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "X-Title": "Carmel Inteligencia CRM",
+        }
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(url, headers=headers, json=payload)
+
+        if resp.status_code >= 400:
+            logger.error("Erro OpenRouter API (%s): %s", resp.status_code, resp.text[:400])
+            raise GeminiServiceError(f"Falha ao consultar OpenRouter API (HTTP {resp.status_code}).")
+
+        data = resp.json()
+        choices = data.get("choices") or []
+        if not choices:
+            raise GeminiServiceError("OpenRouter não retornou escolhas de resposta.")
+
+        content = (choices[0].get("message") or {}).get("content")
+        if isinstance(content, list):
+            text = "".join(str(p.get("text", "")) for p in content if isinstance(p, dict)).strip()
+        else:
+            text = str(content or "").strip()
+
+        if not text:
+            raise GeminiServiceError("Resposta vazia retornada pelo OpenRouter.")
+        return text
+
+    async def _generate(
+        self,
+        *,
+        system_instruction: str,
+        user_prompt: str,
+        json_mode: bool = False,
+        temperature: float = 0.1,
+    ) -> str:
+        self._ensure_configured()
+        if self.provider == "openrouter":
+            return await self._generate_openrouter(
+                system_instruction=system_instruction,
+                user_prompt=user_prompt,
+                json_mode=json_mode,
+                temperature=temperature,
+            )
+        return await self._generate_gemini(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            json_mode=json_mode,
+            temperature=temperature,
+        )
+
     async def question_to_sql(self, question: str) -> dict[str, Optional[str]]:
         """Etapa 1: converte pergunta em português para SQL seguro (sem enviar dados de clientes)."""
         raw = await self._generate(
@@ -85,10 +187,11 @@ class GeminiService:
             json_mode=True,
             temperature=0.0,
         )
+        cleaned = _strip_json_fences(raw)
         try:
-            parsed = json.loads(raw)
+            parsed = json.loads(cleaned)
         except json.JSONDecodeError as exc:
-            logger.warning("Gemini devolveu JSON inválido no Text-to-SQL: %s", raw[:300])
+            logger.warning("LLM devolveu JSON inválido no Text-to-SQL: %s", raw[:300])
             raise GeminiServiceError("Não foi possível interpretar o SQL gerado pela IA.") from exc
 
         return {
@@ -107,7 +210,7 @@ class GeminiService:
     ) -> str:
         """
         Etapa 2: redige resposta executiva clara em português usando APENAS amostra sem PII.
-        CPF, e-mail e nomes completos nunca são enviados ao Gemini.
+        CPF, e-mail e nomes completos nunca são enviados ao modelo.
         """
         system_prompt = (
             "Você é o assistente executivo de CRM da rede Carmel Hotéis. "

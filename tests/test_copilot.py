@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from src.gemini_service import resolve_llm_provider, resolve_openrouter_model
 from src.sql_guard import (
     SQLValidationError,
     apply_pii_policy,
@@ -85,6 +86,19 @@ class TestCopilotSqlGuard(unittest.TestCase):
         ]
         sanitized = sanitize_rows_for_llm(cols, rows)
         self.assertEqual(sanitized, [{"unidade_resort": "TAIBA", "valor_reserva": 8500.0}])
+
+    def test_llm_provider_autodetection_and_openrouter_model(self) -> None:
+        self.assertEqual(resolve_llm_provider("auto", "sk-or-v1-abc123"), "openrouter")
+        self.assertEqual(resolve_llm_provider("auto", "AIzaSyExampleKey"), "gemini")
+        self.assertEqual(resolve_llm_provider("openrouter", "AIzaSyExampleKey"), "openrouter")
+        self.assertEqual(
+            resolve_openrouter_model("gemini-2.5-flash-lite"),
+            "google/gemini-2.5-flash-lite",
+        )
+        self.assertEqual(
+            resolve_openrouter_model("google/gemini-2.5-flash-lite"),
+            "google/gemini-2.5-flash-lite",
+        )
 
 
 if __name__ == "__main__":
