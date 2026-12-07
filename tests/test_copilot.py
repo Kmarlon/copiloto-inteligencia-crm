@@ -130,6 +130,7 @@ class TestCopilotSqlGuard(unittest.TestCase):
             "Nome do Hóspede",
             "CPF Formatado",
             "E-mail do Cliente",
+            "item_nome",
             "Quantidade de Hóspedes Únicos",
             "Observação",
         ]
@@ -138,6 +139,7 @@ class TestCopilotSqlGuard(unittest.TestCase):
                 "Nome do Hóspede": "João da Silva",
                 "CPF Formatado": "123.456.789-00",
                 "E-mail do Cliente": "joao@exemplo.com.br",
+                "item_nome": "Agua Sem Gas Lata",
                 "Quantidade de Hóspedes Únicos": 2018,
                 "Observação": "Contato joao@exemplo.com.br CPF 123.456.789-00",
             }
@@ -147,6 +149,7 @@ class TestCopilotSqlGuard(unittest.TestCase):
             sanitized,
             [
                 {
+                    "item_nome": "Agua Sem Gas Lata",
                     "Quantidade de Hóspedes Únicos": 2018,
                     "Observação": "Contato [EMAIL_REDACTED] CPF [CPF_REDACTED]",
                 }

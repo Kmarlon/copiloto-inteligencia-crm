@@ -1740,8 +1740,21 @@
       });
 
       if (numericCols.length === 0) return null;
+      // Escolhe a coluna textual com maior cardinalidade (evita legenda repetida como "Não informado" x5)
+      let bestLabelCol = null;
+      if (textCols.length > 0) {
+        bestLabelCol = textCols[0];
+        let bestDistinct = -1;
+        textCols.forEach(function(col) {
+          const uniq = new Set(rows.slice(0, 50).map(r => String(r[col] ?? ''))).size;
+          if (uniq > bestDistinct) {
+            bestDistinct = uniq;
+            bestLabelCol = col;
+          }
+        });
+      }
       return {
-        labelCol: textCols.length > 0 ? textCols[0] : null,
+        labelCol: bestLabelCol,
         numericCols: numericCols
       };
     }

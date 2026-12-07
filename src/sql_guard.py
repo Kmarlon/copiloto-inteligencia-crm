@@ -218,8 +218,24 @@ def is_pii_column(column_name: str) -> bool:
     )
 
 
+_NON_PII_NAME_COLUMNS = frozenset(
+    {
+        "item_nome",
+        "nome_item",
+        "nome_produto",
+        "nome_prato",
+        "nome_exp",
+        "nome_experiencia",
+        "nome_exibicao",
+        "nome_resort",
+    }
+)
+
+
 def _is_sensitive_column_for_llm(column_name: str) -> bool:
     col = _normalize_col_name(column_name)
+    if col in _NON_PII_NAME_COLUMNS:
+        return False
     if col in SENSITIVE_FOR_LLM_COLUMNS or is_pii_column(column_name):
         return True
     if col.startswith(_METRIC_PREFIXES):
