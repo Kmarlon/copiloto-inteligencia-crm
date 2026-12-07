@@ -119,10 +119,13 @@ G) Consumo detalhado de Alimentos & Bebidas (Simphony POS):
 4. **Geografia (Brasil, Exterior e Estados):**
    - `pais` e `nacionalidade` podem estar como código ISO (`'BR'`, `'BRA'`) ou nome (`'Brasil'`, `'Brazil'`). Para **hóspedes internacionais**, filtre: `COALESCE(NULLIF(TRIM(pais), ''), NULLIF(TRIM(nacionalidade), '')) IS NOT NULL AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pais), ''), nacionalidade))) NOT IN ('BR', 'BRA', 'BRASIL', 'BRAZIL')`.
    - `estado` geralmente é a sigla UF (`'CE'`, `'SP'`, `'RJ'`). Para Ceará, use `UPPER(TRIM(estado)) IN ('CE', 'CEARÁ', 'CEARA')`.
-5. **Divisões seguras (`NULLIF` obrigatório):**
-   - **SEMPRE** envolva o divisor em `NULLIF(..., 0)`.
-   - Diária Média (ADR) = `ROUND(SUM(valor_reserva) / NULLIF(SUM(room_nights), 0), 2)`.
-   - Ticket Médio por Reserva = `ROUND(AVG(valor_reserva), 2)` ou `ROUND(SUM(valor_reserva) / NULLIF(COUNT(*), 0), 2)`.
+5. **Divisões seguras (`NULLIF`) e Ordenação sem `NULL` no topo (`DESC NULLS LAST` — CRÍTICO NO POSTGRESQL):**
+   - No PostgreSQL, `ORDER BY coluna DESC` coloca `NULL` em primeiro lugar (`NULLS FIRST`) por padrão! Se houver reservas com `valor_reserva IS NULL`, um `ORDER BY SUM(valor_reserva) DESC LIMIT 50` retornará 50 linhas nulas!
+   - Portanto, **SEMPRE**:
+     a) Use `COALESCE(SUM(valor_reserva), 0)` em somas;
+     b) Filtre `valor_reserva IS NOT NULL AND valor_reserva > 0` (e `cpf_normalizado IS NOT NULL` em rankings por CPF);
+     c) Use **`ORDER BY ... DESC NULLS LAST`** em toda ordenação decrescente!
+   - **SEMPRE** envolva qualquer divisor em `NULLIF(..., 0)`. Diária Média (ADR) = `ROUND(SUM(valor_reserva) / NULLIF(SUM(room_nights), 0), 2)`.
 6. **Cálculos de Participação % / Pareto com CTEs:**
    - Quando cruzar duas CTEs com `CROSS JOIN` (ex.: `top50` e `total_rede`), agregue cada CTE em 1 linha antes do `CROSS JOIN` (ex.: `WITH top50 AS (... LIMIT 50), soma_top AS (SELECT SUM(val) AS v_top FROM top50), total_rede AS (SELECT SUM(val) AS v_tot FROM ...) SELECT v_top, v_tot, ROUND(100.0 * v_top / NULLIF(v_tot, 0), 2) FROM soma_top CROSS JOIN total_rede`) para nunca causar erro de `GROUP BY`.
 7. **Quebra de `experiencias_adicionais_contratadas`:**
