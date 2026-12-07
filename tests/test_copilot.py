@@ -42,6 +42,18 @@ class TestCopilotSqlGuard(unittest.TestCase):
         self.assertIn("EXTRACT(DOW FROM v.data_compra)", validated)
         self.assertIn("LIMIT 20", validated)
 
+    def test_valid_select_with_nested_extract_and_lateral_unnest(self) -> None:
+        sql = (
+            "SELECT exp.nome_exp, COUNT(*) AS qtd "
+            "FROM crm_opera.fato_reserva_consumo f "
+            "CROSS JOIN LATERAL UNNEST(STRING_TO_ARRAY(f.experiencias_adicionais_contratadas, ' | ')) AS exp(nome_exp) "
+            "WHERE EXTRACT(YEAR FROM COALESCE(f.data_checkin, CURRENT_DATE)) = 2026 "
+            "GROUP BY 1 LIMIT 20"
+        )
+        validated = validate_and_enforce_sql(sql, max_rows=200)
+        self.assertIn("UNNEST", validated)
+        self.assertIn("LIMIT 20", validated)
+
     def test_valid_cte_select(self) -> None:
         sql = """
         WITH base AS (

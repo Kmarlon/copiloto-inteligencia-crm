@@ -103,11 +103,24 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
     }
 
     # Remove expressões SQL que usam a palavra-chave FROM fora de cláusula de tabela
-    # (ex.: EXTRACT(YEAR FROM CURRENT_DATE), EXTRACT(DOW FROM v.data_compra), TRIM(... FROM ...))
+    # (ex.: EXTRACT(YEAR FROM COALESCE(d.data_checkin, CURRENT_DATE)), TRIM(... FROM ...))
+    # aplicando em loop para suportar parênteses aninhados dentro da expressão.
+    sql_for_relations = sql_for_inspection
+    _nested_expr_re = re.compile(
+        r"\b(?:extract|trim|btrim|ltrim|rtrim|substring|overlay)\s*\([^()]*\)",
+        re.IGNORECASE,
+    )
+    while True:
+        # Colapsa chamadas internas de função sem FROM dentro de parênteses para permitir limpar EXTRACT externo
+        next_sql = _nested_expr_re.sub(" ", sql_for_relations)
+        if next_sql == sql_for_relations:
+            break
+        sql_for_relations = next_sql
+    # Caso haja função aninhada dentro de EXTRACT/TRIM/SUBSTRING (ex.: EXTRACT(YEAR FROM COALESCE(a, b)))
     sql_for_relations = re.sub(
-        r"\b(?:extract|trim|substring)\s*\([^()]*\)",
+        r"\b(?:extract|trim|btrim|substring)\s*\((?:[^()]|\([^()]*\))*\)",
         " ",
-        sql_for_inspection,
+        sql_for_relations,
         flags=re.IGNORECASE,
     )
 
@@ -118,8 +131,8 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
     for rel in referenced_relations:
         if rel in cte_names:
             continue
-        # Ignora palavras reservadas de subqueries como FROM (SELECT ...)
-        if rel in {"lateral", "unnest", "generate_series"}:
+        # Ignora palavras reservadas e funções set-returning seguras do PostgreSQL
+        if rel in {"lateral", "unnest", "generate_series", "string_to_array", "regexp_split_to_table"}:
             continue
         normalized = rel if "." in rel else f"crm_opera.{rel}"
         if normalized not in ALLOWED_RELATIONS:
