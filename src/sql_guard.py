@@ -29,7 +29,7 @@ _FORBIDDEN_KEYWORDS_RE = re.compile(
 _FORBIDDEN_SCHEMAS_RE = re.compile(
     r"\b("
     r"crm_staging|crm_copilot|pg_catalog|information_schema|pg_toast|pg_temp|"
-    r"cfg_copilot_usuarios|copilot_audit_log|cfg_usuarios|audit_log"
+    r"cfg_copilot_usuarios|copilot_audit_log|cfg_usuarios|audit_log|chat_history"
     r")\b",
     re.IGNORECASE,
 )

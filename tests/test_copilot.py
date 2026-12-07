@@ -87,6 +87,7 @@ class TestCopilotSqlGuard(unittest.TestCase):
             "SELECT * FROM crm_staging.stg_ohip_reservas LIMIT 5",
             "SELECT * FROM crm_copilot.cfg_usuarios LIMIT 5",
             "SELECT * FROM crm_copilot.audit_log LIMIT 5",
+            "SELECT * FROM crm_copilot.chat_history LIMIT 5",
             "SELECT * FROM pg_catalog.pg_tables LIMIT 5",
             "SELECT pg_sleep(10) FROM crm_opera.dim_hospede_cpf LIMIT 1",
             "SELECT * FROM crm_opera.dim_hospede_cpf -- comentario",

@@ -89,3 +89,31 @@ function askCopilot(question, resorts) {
   }
   return _postApi_('/v1/chat/ask', payload);
 }
+
+/**
+ * Lista o histórico de consultas da conta logada no Google Workspace.
+ */
+function getChatHistory() {
+  var email = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/history', { email: email, limit: 50 });
+}
+
+/**
+ * Carrega uma consulta salva do histórico (resumo + gráfico + tabela + SQL).
+ */
+function getChatHistoryItem(id) {
+  var email = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/history/item', { email: email, id: Number(id) });
+}
+
+/**
+ * Remove uma consulta específica (ou limpa todo o histórico se clearAll=true) da conta logada.
+ */
+function deleteChatHistoryItem(id, clearAll) {
+  var email = _getWorkspaceUserEmail_();
+  var payload = { email: email, clear_all: Boolean(clearAll) };
+  if (!clearAll && id) {
+    payload.id = Number(id);
+  }
+  return _postApi_('/v1/chat/history/delete', payload);
+}

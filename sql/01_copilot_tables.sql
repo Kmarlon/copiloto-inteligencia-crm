@@ -40,3 +40,22 @@ CREATE TABLE IF NOT EXISTS crm_copilot.audit_log (
 
 CREATE INDEX IF NOT EXISTS idx_copilot_audit_usuario_data
     ON crm_copilot.audit_log (email_usuario, criado_em DESC);
+
+-- Histórico persistente de consultas por conta de e-mail (para barra lateral do Web App)
+CREATE TABLE IF NOT EXISTS crm_copilot.chat_history (
+    id                  BIGSERIAL PRIMARY KEY,
+    criado_em           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    email_usuario       TEXT NOT NULL,
+    resorts_filtro      TEXT,
+    pergunta            TEXT NOT NULL,
+    summary             TEXT NOT NULL,
+    sql_gerado          TEXT,
+    columns_json        JSONB NOT NULL DEFAULT '[]'::jsonb,
+    rows_json           JSONB NOT NULL DEFAULT '[]'::jsonb,
+    row_count           INTEGER NOT NULL DEFAULT 0,
+    hidden_pii_json     JSONB NOT NULL DEFAULT '[]'::jsonb,
+    latency_ms          INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_copilot_history_usuario_data
+    ON crm_copilot.chat_history (email_usuario, criado_em DESC);

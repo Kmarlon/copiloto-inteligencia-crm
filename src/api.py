@@ -12,6 +12,7 @@ import psycopg
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from src.bootstrap import run_bootstrap
 from src.config import Settings, get_settings
@@ -68,6 +69,7 @@ def normalize_selected_resorts(resorts: Optional[list[str]]) -> list[str]:
 
 
 class AskResponse(BaseModel):
+    history_id: Optional[int] = None
     summary: str
     sql: Optional[str] = None
     columns: list[str] = Field(default_factory=list)
@@ -76,6 +78,49 @@ class AskResponse(BaseModel):
     hidden_pii_columns: list[str] = Field(default_factory=list)
     latency_ms: int = 0
     pode_ver_pii: bool = False
+
+
+class HistoryListRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+    limit: int = Field(default=40, ge=1, le=100)
+
+
+class HistorySummaryItem(BaseModel):
+    id: int
+    criado_em: str
+    pergunta: str
+    resorts_filtro: Optional[str] = None
+    row_count: int = 0
+    latency_ms: int = 0
+
+
+class HistoryListResponse(BaseModel):
+    items: list[HistorySummaryItem] = Field(default_factory=list)
+
+
+class HistoryItemRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+    id: int = Field(..., ge=1)
+
+
+class HistoryItemDetailResponse(BaseModel):
+    id: int
+    criado_em: str
+    pergunta: str
+    resorts_filtro: Optional[str] = None
+    summary: str
+    sql: Optional[str] = None
+    columns: list[str] = Field(default_factory=list)
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+    row_count: int = 0
+    hidden_pii_columns: list[str] = Field(default_factory=list)
+    latency_ms: int = 0
+
+
+class HistoryDeleteRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+    id: Optional[int] = Field(default=None, ge=1)
+    clear_all: bool = False
 
 
 # -----------------------------------------------------------------------------
@@ -241,6 +286,55 @@ def _write_audit_log(
         logger.warning("Falha ao gravar auditoria do Copilot: %s", exc)
 
 
+def _save_chat_history(
+    settings: Settings,
+    *,
+    email: str,
+    resorts_filtro: Optional[str],
+    question: str,
+    summary: str,
+    sql_gerado: Optional[str],
+    columns: list[str],
+    rows: list[dict[str, Any]],
+    hidden_pii_columns: list[str],
+    latency_ms: int,
+) -> Optional[int]:
+    """Salva o histórico da consulta vinculado estritamente à conta de e-mail do usuário."""
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        return None
+    try:
+        with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO crm_copilot.chat_history (
+                        email_usuario, resorts_filtro, pergunta, summary, sql_gerado,
+                        columns_json, rows_json, row_count, hidden_pii_json, latency_ms
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id;
+                    """,
+                    (
+                        email.strip().lower(),
+                        resorts_filtro,
+                        question,
+                        summary,
+                        sql_gerado,
+                        Jsonb(columns),
+                        Jsonb(rows),
+                        len(rows),
+                        Jsonb(hidden_pii_columns),
+                        latency_ms,
+                    ),
+                )
+                row = cur.fetchone()
+            conn.commit()
+        return int(row["id"]) if row else None
+    except Exception as exc:
+        logger.warning("Falha ao salvar histórico do Copilot: %s", exc)
+        return None
+
+
 # -----------------------------------------------------------------------------
 # Aplicação FastAPI (com bootstrap automático no startup via DATABASE_URL)
 # -----------------------------------------------------------------------------
@@ -277,6 +371,130 @@ def check_user_access(
     settings = get_settings()
     _verify_api_key(x_api_key, settings)
     return resolve_user_access(payload.email, settings)
+
+
+@app.post("/v1/chat/history", response_model=HistoryListResponse)
+def list_chat_history(
+    payload: HistoryListRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> HistoryListResponse:
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    access = resolve_user_access(payload.email, settings)
+    if not access.authorized:
+        raise HTTPException(status_code=403, detail=access.reason or "Acesso não autorizado.")
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        return HistoryListResponse(items=[])
+
+    with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, criado_em, pergunta, resorts_filtro, row_count, latency_ms
+                FROM crm_copilot.chat_history
+                WHERE LOWER(email_usuario) = %s
+                ORDER BY criado_em DESC, id DESC
+                LIMIT %s;
+                """,
+                (access.email, payload.limit),
+            )
+            rows = cur.fetchall()
+
+    items = [
+        HistorySummaryItem(
+            id=int(r["id"]),
+            criado_em=_serialize_value(r["criado_em"]),
+            pergunta=str(r["pergunta"]),
+            resorts_filtro=r.get("resorts_filtro"),
+            row_count=int(r.get("row_count") or 0),
+            latency_ms=int(r.get("latency_ms") or 0),
+        )
+        for r in rows
+    ]
+    return HistoryListResponse(items=items)
+
+
+@app.post("/v1/chat/history/item", response_model=HistoryItemDetailResponse)
+def get_chat_history_item(
+    payload: HistoryItemRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> HistoryItemDetailResponse:
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    access = resolve_user_access(payload.email, settings)
+    if not access.authorized:
+        raise HTTPException(status_code=403, detail=access.reason or "Acesso não autorizado.")
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        raise HTTPException(status_code=404, detail="Histórico indisponível.")
+
+    with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, criado_em, pergunta, resorts_filtro, summary, sql_gerado,
+                       columns_json, rows_json, row_count, hidden_pii_json, latency_ms
+                FROM crm_copilot.chat_history
+                WHERE id = %s AND LOWER(email_usuario) = %s
+                LIMIT 1;
+                """,
+                (payload.id, access.email),
+            )
+            r = cur.fetchone()
+
+    if not r:
+        raise HTTPException(status_code=404, detail="Consulta não encontrada no seu histórico.")
+
+    return HistoryItemDetailResponse(
+        id=int(r["id"]),
+        criado_em=_serialize_value(r["criado_em"]),
+        pergunta=str(r["pergunta"]),
+        resorts_filtro=r.get("resorts_filtro"),
+        summary=str(r["summary"]),
+        sql=r.get("sql_gerado"),
+        columns=list(r.get("columns_json") or []),
+        rows=list(r.get("rows_json") or []),
+        row_count=int(r.get("row_count") or 0),
+        hidden_pii_columns=list(r.get("hidden_pii_json") or []),
+        latency_ms=int(r.get("latency_ms") or 0),
+    )
+
+
+@app.post("/v1/chat/history/delete")
+def delete_chat_history(
+    payload: HistoryDeleteRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> dict[str, Any]:
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    access = resolve_user_access(payload.email, settings)
+    if not access.authorized:
+        raise HTTPException(status_code=403, detail=access.reason or "Acesso não autorizado.")
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        return {"deleted": 0}
+
+    with psycopg.connect(admin_conninfo) as conn:
+        with conn.cursor() as cur:
+            if payload.clear_all:
+                cur.execute(
+                    "DELETE FROM crm_copilot.chat_history WHERE LOWER(email_usuario) = %s;",
+                    (access.email,),
+                )
+            elif payload.id is not None:
+                cur.execute(
+                    "DELETE FROM crm_copilot.chat_history WHERE id = %s AND LOWER(email_usuario) = %s;",
+                    (payload.id, access.email),
+                )
+            else:
+                return {"deleted": 0}
+            deleted = cur.rowcount or 0
+        conn.commit()
+    return {"deleted": deleted}
 
 
 @app.post("/v1/chat/ask", response_model=AskResponse)
@@ -381,6 +599,19 @@ async def ask_copilot(
         )
 
         elapsed = int((time.perf_counter() - started) * 1000)
+        resorts_label = ", ".join(active_resort_filter) if active_resort_filter else "Todas as bases"
+        history_id = _save_chat_history(
+            settings,
+            email=access.email,
+            resorts_filtro=resorts_label,
+            question=payload.question,
+            summary=summary,
+            sql_gerado=validated_sql,
+            columns=visible_cols,
+            rows=visible_rows,
+            hidden_pii_columns=hidden_pii,
+            latency_ms=elapsed,
+        )
         _write_audit_log(
             settings,
             email=access.email,
@@ -394,6 +625,7 @@ async def ask_copilot(
         )
 
         return AskResponse(
+            history_id=history_id,
             summary=summary,
             sql=validated_sql,
             columns=visible_cols,

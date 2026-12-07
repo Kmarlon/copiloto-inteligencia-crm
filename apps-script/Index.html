@@ -41,19 +41,197 @@
       padding: 12px 20px;
       position: sticky;
       top: 0;
-      z-index: 20;
-    }
-    .header-inner, main {
-      max-width: 1120px;
-      width: 100%;
-      margin: 0 auto;
+      z-index: 30;
     }
     .header-inner {
+      width: 100%;
+      margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .sidebar-toggle-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--fg);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .sidebar-toggle-btn:hover { border-color: var(--primary); background: var(--surface-hover); }
+
+    /* Shell with Left History Sidebar */
+    .app-shell {
+      flex: 1;
+      display: flex;
+      min-height: calc(100vh - 61px);
+      width: 100%;
+    }
+    .sidebar {
+      width: 280px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 61px;
+      height: calc(100vh - 61px);
+      overflow: hidden;
+    }
+    .sidebar.collapsed {
+      display: none;
+    }
+    .sidebar-top {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .new-chat-btn {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--primary);
+      background: rgba(59, 130, 246, 0.14);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: background .15s;
+    }
+    .new-chat-btn:hover { background: rgba(59, 130, 246, 0.25); }
+    .sidebar-search {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      outline: none;
+    }
+    .sidebar-search:focus { border-color: var(--primary); }
+    .sidebar-search::placeholder { color: var(--placeholder); }
+    .sidebar-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .hist-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 8px 26px 8px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--fg);
+      cursor: pointer;
+      text-align: left;
+      transition: background .15s, border-color .15s;
+    }
+    .hist-item:hover {
+      background: var(--surface-hover);
+      border-color: var(--border);
+    }
+    .hist-item.active {
+      background: rgba(59, 130, 246, 0.14);
+      border-color: var(--primary);
+    }
+    .hist-title {
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--fg);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .hist-meta {
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hist-del {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hist-del:hover { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .sidebar-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .clear-hist-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .clear-hist-btn:hover { color: #fca5a5; text-decoration: underline; }
+
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 18px 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    @media (max-width: 860px) {
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 61px;
+        z-index: 25;
+        box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+      }
     }
     .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
@@ -617,17 +795,22 @@
 <body>
   <header>
     <div class="header-inner">
-      <div class="brand">
-        <div class="logo">CI</div>
-        <div>
-          <div class="brand-title-row">
-            <h1>Carmel Inteligência CRM</h1>
-            <span class="pill">
-              <span class="dot"></span>
-              crm_opera • Read-only
-            </span>
+      <div class="header-left">
+        <button id="sidebarToggleBtn" type="button" class="sidebar-toggle-btn hidden" onclick="toggleSidebar()" title="Mostrar/ocultar histórico lateral">
+          ☰ Histórico
+        </button>
+        <div class="brand">
+          <div class="logo">CI</div>
+          <div>
+            <div class="brand-title-row">
+              <h1>Carmel Inteligência CRM</h1>
+              <span class="pill">
+                <span class="dot"></span>
+                crm_opera • Read-only
+              </span>
+            </div>
+            <p>Assistente Gemini conectado à base analítica OHIP &amp; Simphony</p>
           </div>
-          <p>Assistente Gemini conectado à base analítica OHIP &amp; Simphony</p>
         </div>
       </div>
       <div id="userBadge" class="pill pill-muted">
@@ -637,7 +820,22 @@
     </div>
   </header>
 
-  <main>
+  <div class="app-shell">
+    <aside id="historySidebar" class="sidebar hidden">
+      <div class="sidebar-top">
+        <button type="button" class="new-chat-btn" onclick="startNewChat()">+ Nova consulta</button>
+        <input id="historySearch" class="sidebar-search" type="text" placeholder="Buscar no histórico..." oninput="renderSidebarHistory()" />
+      </div>
+      <div id="historyList" class="sidebar-list">
+        <div style="font-size:12px;color:var(--muted);padding:8px;">Carregando histórico...</div>
+      </div>
+      <div class="sidebar-footer">
+        <span id="historyCountLabel">0 consultas</span>
+        <button type="button" class="clear-hist-btn" onclick="confirmClearHistory()">Limpar tudo</button>
+      </div>
+    </aside>
+
+    <main>
     <section id="blockedView" class="blocked-card hidden">
       <h2 style="margin-top:0;font-size:17px;color:var(--err);">Acesso Restrito à Equipe Autorizada</h2>
       <p id="blockedMessage" style="font-size:13px;color:var(--muted);line-height:1.55;"></p>
@@ -687,7 +885,8 @@
         </div>
       </div>
     </section>
-  </main>
+    </main>
+  </div>
 
   <script>
     let currentUser = null;
@@ -696,6 +895,144 @@
     const ALL_RESORTS = ['MAGNA', 'CUMBUCO', 'CHARME', 'TAIBA'];
     let selectedResorts = ALL_RESORTS.slice();
     const historyItems = [];
+    let savedHistoryList = [];
+    let activeHistoryId = null;
+
+    function formatHistoryDate(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById('historySidebar');
+      if (sb) sb.classList.toggle('collapsed');
+    }
+
+    function startNewChat() {
+      activeHistoryId = null;
+      document.getElementById('thread').innerHTML = '';
+      renderSidebarHistory();
+      const input = document.getElementById('questionInput');
+      if (input) input.focus();
+    }
+
+    function loadChatHistoryList() {
+      google.script.run
+        .withSuccessHandler(function(res) {
+          savedHistoryList = (res && res.items) ? res.items : [];
+          renderSidebarHistory();
+        })
+        .withFailureHandler(function() {
+          const listEl = document.getElementById('historyList');
+          if (listEl) {
+            listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px;">Histórico indisponível no momento.</div>';
+          }
+        })
+        .getChatHistory();
+    }
+
+    function renderSidebarHistory() {
+      const listEl = document.getElementById('historyList');
+      const countEl = document.getElementById('historyCountLabel');
+      const searchEl = document.getElementById('historySearch');
+      if (!listEl) return;
+
+      const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+      const filtered = savedHistoryList.filter(function(item) {
+        if (!q) return true;
+        return (item.pergunta + ' ' + (item.resorts_filtro || '')).toLowerCase().indexOf(q) !== -1;
+      });
+
+      if (countEl) {
+        countEl.textContent = savedHistoryList.length + (savedHistoryList.length === 1 ? ' consulta' : ' consultas');
+      }
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px;">' +
+          (savedHistoryList.length === 0 ? 'Suas consultas aparecerão aqui.' : 'Nenhuma consulta encontrada.') +
+          '</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(function(item) {
+        const isActive = activeHistoryId === item.id;
+        const when = formatHistoryDate(item.criado_em);
+        const meta = [when, item.row_count + ' reg.', item.resorts_filtro || 'Todas'].filter(Boolean).join(' • ');
+        return `
+          <div class="hist-item ${isActive ? 'active' : ''}" onclick="openSavedHistory(${item.id})">
+            <div class="hist-title" title="${escapeHtml(item.pergunta)}">${escapeHtml(item.pergunta)}</div>
+            <div class="hist-meta">${escapeHtml(meta)}</div>
+            <button type="button" class="hist-del" title="Remover do histórico" onclick="removeHistoryItem(event, ${item.id})">×</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openSavedHistory(id) {
+      activeHistoryId = id;
+      renderSidebarHistory();
+      const thread = document.getElementById('thread');
+      thread.innerHTML = '<div class="loader-card"><span class="pulse"></span><span>Carregando consulta salva do histórico...</span></div>';
+
+      if (window.innerWidth <= 860) {
+        const sb = document.getElementById('historySidebar');
+        if (sb) sb.classList.add('collapsed');
+      }
+
+      google.script.run
+        .withSuccessHandler(function(item) {
+          thread.innerHTML = '';
+          const idx = historyItems.push(item) - 1;
+          const when = formatHistoryDate(item.criado_em);
+          const filterLabel = item.resorts_filtro || 'Todas as bases';
+          const userHtml = `
+            <div class="user-msg-wrap">
+              <div class="user-msg">
+                <small>${escapeHtml(currentUser.email)} • ${escapeHtml(filterLabel)} • Salvo em ${escapeHtml(when)}</small>
+                ${escapeHtml(item.pergunta)}
+              </div>
+            </div>
+          `;
+          thread.insertAdjacentHTML('beforeend', userHtml);
+          thread.insertAdjacentHTML('beforeend', renderResponseCard(item, idx, item.pergunta));
+        })
+        .withFailureHandler(function(err) {
+          thread.innerHTML = `<div class="error-box">${escapeHtml(err.message || String(err))}</div>`;
+        })
+        .getChatHistoryItem(id);
+    }
+
+    function removeHistoryItem(evt, id) {
+      evt.stopPropagation();
+      google.script.run
+        .withSuccessHandler(function() {
+          savedHistoryList = savedHistoryList.filter(function(x) { return x.id !== id; });
+          if (activeHistoryId === id) {
+            activeHistoryId = null;
+          }
+          renderSidebarHistory();
+        })
+        .deleteChatHistoryItem(id, false);
+    }
+
+    function confirmClearHistory() {
+      if (savedHistoryList.length === 0) return;
+      if (!confirm('Deseja limpar todo o seu histórico lateral de consultas?')) return;
+      google.script.run
+        .withSuccessHandler(function() {
+          savedHistoryList = [];
+          activeHistoryId = null;
+          renderSidebarHistory();
+        })
+        .deleteChatHistoryItem(null, true);
+    }
 
     function renderResortButtons() {
       document.querySelectorAll('.unit-btn').forEach(function(btn) {
@@ -1167,7 +1504,13 @@
           }
 
           document.getElementById('appView').classList.remove('hidden');
+          document.getElementById('historySidebar').classList.remove('hidden');
+          document.getElementById('sidebarToggleBtn').classList.remove('hidden');
+          if (window.innerWidth <= 860) {
+            document.getElementById('historySidebar').classList.add('collapsed');
+          }
           renderPromptChips();
+          loadChatHistoryList();
         })
         .withFailureHandler(function(err) {
           document.getElementById('blockedMessage').textContent = err.message || String(err);
@@ -1223,7 +1566,11 @@
           btn.disabled = false;
 
           const idx = historyItems.push(res) - 1;
-          thread.insertAdjacentHTML('beforeend', renderResponseCard(res, idx));
+          if (res.history_id) {
+            activeHistoryId = res.history_id;
+          }
+          thread.insertAdjacentHTML('beforeend', renderResponseCard(res, idx, question));
+          loadChatHistoryList();
           window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
         })
         .withFailureHandler(function(err) {
@@ -1481,7 +1828,17 @@
       refreshChartBox(idx);
     }
 
-    function renderResponseCard(res, idx) {
+    function rerunQuestionFromHistory(idx) {
+      const item = historyItems[idx];
+      if (!item) return;
+      const q = item.pergunta || item._question;
+      if (q) submitQuestion(q);
+    }
+
+    function renderResponseCard(res, idx, originalQuestion) {
+      if (originalQuestion && !res._question) {
+        res._question = originalQuestion;
+      }
       const chartHtml = buildChartMarkup(idx);
       let tableHtml = '';
       if (res.columns && res.columns.length > 0) {
@@ -1492,7 +1849,8 @@
           <div class="table-box">
             <div class="table-bar">
               <div>${res.row_count} registros retornados • ${res.latency_ms} ms${hiddenNote}</div>
-              <div style="display:flex;gap:8px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${(res.pergunta || res._question) ? `<button class="btn" onclick="rerunQuestionFromHistory(${idx})">Reexecutar</button>` : ''}
                 ${res.sql ? `<button class="btn" onclick="toggleSql(${idx})">Ver SQL</button>` : ''}
                 <button class="btn btn-primary" onclick="downloadCsv(${idx})">Baixar CSV</button>
               </div>
