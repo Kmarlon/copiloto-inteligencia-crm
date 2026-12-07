@@ -972,6 +972,30 @@
     }
     .admin-feedback.ok { border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
     .admin-feedback.err { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .sql-tester-card {
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sql-editor {
+      width: 100%;
+      min-height: 110px;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+    }
+    .sql-editor:focus { border-color: var(--primary); }
   </style>
 </head>
 <body>
@@ -1170,23 +1194,50 @@
           </div>
         </div>
 
-        <!-- Aba Auditoria LGPD -->
-        <div id="adminAuditPane" class="hidden">
+        <!-- Aba Auditoria LGPD & Debug SQL -->
+        <div id="adminAuditPane" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+          <!-- Console de Teste SQL Somente-Leitura -->
+          <div id="adminSqlTester" class="sql-tester-card hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:13px;">Console de Teste SQL (Read-only • copilot_ro)</strong>
+                <div id="adminSqlTesterMeta" style="font-size:11.5px;color:var(--muted);margin-top:2px;"></div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="adminRunSqlBtn" type="button" class="btn btn-primary" onclick="runAdminSqlTest()">▶ Executar SQL</button>
+                <button type="button" class="btn" onclick="closeAdminSqlTester()">Fechar console</button>
+              </div>
+            </div>
+            <textarea id="adminSqlEditor" class="sql-editor" placeholder="Cole ou edite o SQL SELECT em crm_opera para testar..."></textarea>
+            <div id="adminSqlResult"></div>
+          </div>
+
           <div class="table-box">
             <div class="table-bar">
-              <span>Últimas 60 consultas registradas em crm_copilot.audit_log</span>
-              <button type="button" class="btn" onclick="loadAdminAudit()">Atualizar auditoria</button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <input id="admAuditEmailFilter" class="chips-search" type="text" placeholder="Filtrar por e-mail..." style="width:185px;" />
+                <select id="admAuditStatusFilter" class="chart-select" onchange="loadAdminAudit()">
+                  <option value="ALL">Todos os status</option>
+                  <option value="ERRORS">Somente erros</option>
+                  <option value="OK">OK</option>
+                  <option value="DB_ERROR">DB_ERROR</option>
+                  <option value="BLOCKED_SQL">BLOCKED_SQL</option>
+                  <option value="FORBIDDEN">FORBIDDEN</option>
+                </select>
+                <button type="button" class="btn" onclick="loadAdminAudit()">Filtrar / Atualizar</button>
+              </div>
+              <button type="button" class="btn" onclick="openEmptySqlTester()">Abrir Console SQL</button>
             </div>
             <div class="table-scroll">
               <table>
                 <thead>
                   <tr>
                     <th>Data/Hora</th>
-                    <th>E-mail</th>
+                    <th>Usuário</th>
                     <th>Status</th>
-                    <th>Linhas</th>
-                    <th>Tempo</th>
-                    <th>Pergunta</th>
+                    <th>Linhas / Tempo</th>
+                    <th>Pergunta &amp; Detalhe</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody id="admAuditTbody">
@@ -1426,26 +1477,122 @@
         .adminDeleteUser(email);
     }
 
+    let adminAuditCache = [];
+
+    function openEmptySqlTester() {
+      document.getElementById('adminSqlTester').classList.remove('hidden');
+      document.getElementById('adminSqlTesterMeta').textContent = 'Teste livre em modo somente-leitura (crm_opera, timeout 8s)';
+      document.getElementById('adminSqlResult').innerHTML = '';
+      document.getElementById('adminSqlEditor').focus();
+    }
+
+    function closeAdminSqlTester() {
+      document.getElementById('adminSqlTester').classList.add('hidden');
+    }
+
+    function inspectAuditSql(auditId) {
+      const it = adminAuditCache.find(function(x) { return x.id === auditId; });
+      if (!it) return;
+      document.getElementById('adminSqlTester').classList.remove('hidden');
+      document.getElementById('adminSqlTesterMeta').textContent =
+        'Audit #' + it.id + ' • ' + it.email_usuario + ' • ' + formatHistoryDate(it.criado_em) + ' • Status: ' + it.status;
+      document.getElementById('adminSqlEditor').value = it.sql_gerado || '';
+      const errHtml = it.mensagem_erro
+        ? `<div class="error-box" style="font-size:12px;"><strong>Erro registrado:</strong> ${escapeHtml(it.mensagem_erro)}</div>`
+        : '';
+      document.getElementById('adminSqlResult').innerHTML = errHtml;
+      document.getElementById('adminSqlTester').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function replayAuditQuestionInChat(auditId) {
+      const it = adminAuditCache.find(function(x) { return x.id === auditId; });
+      if (!it || !it.pergunta) return;
+      closeAdminModal();
+      submitQuestion(it.pergunta);
+    }
+
+    function runAdminSqlTest() {
+      const sqlText = (document.getElementById('adminSqlEditor').value || '').trim();
+      const resultEl = document.getElementById('adminSqlResult');
+      const btn = document.getElementById('adminRunSqlBtn');
+      if (!sqlText) {
+        resultEl.innerHTML = '<div class="error-box" style="font-size:12px;">Informe um comando SELECT para testar.</div>';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Executando...';
+      resultEl.innerHTML = '<div style="font-size:12px;color:var(--muted);">Validando no SQL Guard e executando em crm_opera (copilot_ro)...</div>';
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          btn.disabled = false;
+          btn.textContent = '▶ Executar SQL';
+          if (!res.ok) {
+            resultEl.innerHTML = `<div class="error-box" style="font-size:12px;white-space:pre-wrap;">${escapeHtml(res.error_detail || 'Erro desconhecido')}</div>`;
+            return;
+          }
+          const previewRows = (res.rows || []).slice(0, 25);
+          const extraNote = res.row_count > 25 ? ' (exibindo 25 de ' + res.row_count + ')' : '';
+          resultEl.innerHTML = `
+            <div class="table-box">
+              <div class="table-bar">
+                <span style="color:#86efac;">SQL OK • ${res.row_count} linha(s)${extraNote} • ${res.latency_ms} ms</span>
+              </div>
+              <div class="table-scroll" style="max-height:240px;overflow-y:auto;">
+                <table>
+                  <thead><tr>${res.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+                  <tbody>
+                    ${previewRows.length === 0
+                      ? `<tr><td colspan="${Math.max(1, res.columns.length)}" style="color:var(--muted);">0 linhas retornadas.</td></tr>`
+                      : previewRows.map(r => `<tr>${res.columns.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false;
+          btn.textContent = '▶ Executar SQL';
+          resultEl.innerHTML = `<div class="error-box" style="font-size:12px;">${escapeHtml(err.message || String(err))}</div>`;
+        })
+        .adminTestSql(sqlText);
+    }
+
     function loadAdminAudit() {
       const tbody = document.getElementById('admAuditTbody');
+      const emailFilter = (document.getElementById('admAuditEmailFilter')?.value || '').trim();
+      const statusFilter = document.getElementById('admAuditStatusFilter')?.value || 'ALL';
       tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">Carregando auditoria...</td></tr>';
       google.script.run
         .withSuccessHandler(function(res) {
-          const items = (res && res.items) ? res.items : [];
-          if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">Nenhum registro encontrado.</td></tr>';
+          adminAuditCache = (res && res.items) ? res.items : [];
+          if (adminAuditCache.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">Nenhum registro encontrado para os filtros.</td></tr>';
             return;
           }
-          tbody.innerHTML = items.map(function(it) {
+          tbody.innerHTML = adminAuditCache.map(function(it) {
             const stClass = it.status === 'OK' ? 'tag-ok' : (it.status === 'FORBIDDEN' || it.status === 'BLOCKED_SQL' ? 'tag-off' : 'tag-warn');
+            const errSnippet = it.mensagem_erro
+              ? `<div style="font-size:11px;color:#fca5a5;margin-top:4px;white-space:normal;">Erro: ${escapeHtml(it.mensagem_erro.slice(0, 180))}</div>`
+              : '';
             return `
               <tr>
                 <td>${escapeHtml(formatHistoryDate(it.criado_em))}</td>
                 <td>${escapeHtml(it.email_usuario)}</td>
                 <td><span class="${stClass}">${escapeHtml(it.status)}</span></td>
-                <td>${it.qtd_linhas}</td>
-                <td>${it.latencia_ms} ms</td>
-                <td style="white-space:normal;min-width:260px;max-width:420px;">${escapeHtml(it.pergunta)}</td>
+                <td>${it.qtd_linhas} reg. • ${it.latencia_ms} ms</td>
+                <td style="white-space:normal;min-width:250px;max-width:390px;">
+                  <div>${escapeHtml(it.pergunta)}</div>
+                  ${errSnippet}
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${it.sql_gerado ? `<button type="button" class="btn" onclick="inspectAuditSql(${it.id})">Ver / Testar SQL</button>` : ''}
+                    <button type="button" class="btn" onclick="replayAuditQuestionInChat(${it.id})">Testar no chat</button>
+                  </div>
+                </td>
               </tr>
             `;
           }).join('');
@@ -1453,7 +1600,7 @@
         .withFailureHandler(function(err) {
           tbody.innerHTML = '<tr><td colspan="6" style="color:#fca5a5;">' + escapeHtml(err.message || String(err)) + '</td></tr>';
         })
-        .adminGetAuditLog();
+        .adminGetAuditLog(emailFilter, statusFilter);
     }
 
     document.addEventListener('click', function() {

@@ -193,6 +193,13 @@ class AdminUserDeleteRequest(BaseModel):
     target_email: str = Field(..., min_length=5, max_length=254)
 
 
+class AdminAuditRequest(BaseModel):
+    admin_email: str = Field(..., min_length=5, max_length=254)
+    filter_email: Optional[str] = Field(default=None, max_length=254)
+    filter_status: Optional[str] = Field(default=None, max_length=30)
+    limit: int = Field(default=80, ge=1, le=200)
+
+
 class AdminAuditItem(BaseModel):
     id: int
     criado_em: str
@@ -203,11 +210,27 @@ class AdminAuditItem(BaseModel):
     qtd_linhas: int
     latencia_ms: int
     pergunta: str
+    sql_gerado: Optional[str] = None
     mensagem_erro: Optional[str] = None
 
 
 class AdminAuditListResponse(BaseModel):
     items: list[AdminAuditItem] = Field(default_factory=list)
+
+
+class AdminTestSqlRequest(BaseModel):
+    admin_email: str = Field(..., min_length=5, max_length=254)
+    sql: str = Field(..., min_length=5, max_length=8000)
+
+
+class AdminTestSqlResponse(BaseModel):
+    ok: bool
+    validated_sql: Optional[str] = None
+    columns: list[str] = Field(default_factory=list)
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+    row_count: int = 0
+    latency_ms: int = 0
+    error_detail: Optional[str] = None
 
 
 # -----------------------------------------------------------------------------
@@ -789,7 +812,7 @@ def admin_delete_user(
 
 @app.post("/v1/chat/admin/audit", response_model=AdminAuditListResponse)
 def admin_get_audit_log(
-    payload: AdminRequest,
+    payload: AdminAuditRequest,
     x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
 ) -> AdminAuditListResponse:
     settings = get_settings()
@@ -800,16 +823,35 @@ def admin_get_audit_log(
     if not admin_conninfo:
         return AdminAuditListResponse(items=[])
 
+    clauses: list[str] = []
+    params: list[Any] = []
+
+    if payload.filter_email and payload.filter_email.strip():
+        clauses.append("LOWER(email_usuario) LIKE %s")
+        params.append(f"%{payload.filter_email.strip().lower()}%")
+
+    st = (payload.filter_status or "").strip().upper()
+    if st == "ERRORS":
+        clauses.append("status <> 'OK'")
+    elif st and st != "ALL":
+        clauses.append("UPPER(status) = %s")
+        params.append(st)
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(payload.limit)
+
     with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
+                f"""
                 SELECT id, criado_em, email_usuario, autorizado, pode_ver_pii,
-                       status, qtd_linhas, latencia_ms, pergunta, mensagem_erro
+                       status, qtd_linhas, latencia_ms, pergunta, sql_gerado, mensagem_erro
                 FROM crm_copilot.audit_log
+                {where_sql}
                 ORDER BY criado_em DESC, id DESC
-                LIMIT 60;
-                """
+                LIMIT %s;
+                """,
+                params,
             )
             rows = cur.fetchall()
 
@@ -824,11 +866,58 @@ def admin_get_audit_log(
             qtd_linhas=int(r.get("qtd_linhas") or 0),
             latencia_ms=int(r.get("latencia_ms") or 0),
             pergunta=str(r["pergunta"]),
+            sql_gerado=r.get("sql_gerado"),
             mensagem_erro=r.get("mensagem_erro"),
         )
         for r in rows
     ]
     return AdminAuditListResponse(items=items)
+
+
+@app.post("/v1/chat/admin/test-sql", response_model=AdminTestSqlResponse)
+def admin_test_sql(
+    payload: AdminTestSqlRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> AdminTestSqlResponse:
+    """
+    Permite ao Administrador testar/depurar SQLs da auditoria diretamente em modo
+    somente-leitura (`copilot_ro` + `sql_guard`), retornando o resultado tabular ou
+    a mensagem técnica exata do PostgreSQL / SQL Guard.
+    """
+    started = time.perf_counter()
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    _require_admin(payload.admin_email, settings)
+
+    try:
+        validated_sql = validate_and_enforce_sql(payload.sql, max_rows=settings.copilot_max_rows)
+    except SQLValidationError as exc:
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return AdminTestSqlResponse(
+            ok=False,
+            latency_ms=elapsed,
+            error_detail=f"[SQL Guard] {exc}",
+        )
+
+    try:
+        columns, rows = _execute_readonly_sql(validated_sql, settings)
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return AdminTestSqlResponse(
+            ok=True,
+            validated_sql=validated_sql,
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            latency_ms=elapsed,
+        )
+    except psycopg.Error as exc:
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return AdminTestSqlResponse(
+            ok=False,
+            validated_sql=validated_sql,
+            latency_ms=elapsed,
+            error_detail=f"[PostgreSQL] {exc}",
+        )
 
 
 @app.post("/v1/chat/ask", response_model=AskResponse)

@@ -155,9 +155,25 @@ function adminDeleteUser(targetEmail) {
 }
 
 /**
- * [ADMIN] Consulta os últimos registros da auditoria LGPD.
+ * [ADMIN] Consulta os últimos registros da auditoria LGPD (incluindo SQL gerado e erro).
  */
-function adminGetAuditLog() {
+function adminGetAuditLog(filterEmail, filterStatus) {
   var adminEmail = _getWorkspaceUserEmail_();
-  return _postApi_('/v1/chat/admin/audit', { admin_email: adminEmail });
+  return _postApi_('/v1/chat/admin/audit', {
+    admin_email: adminEmail,
+    filter_email: filterEmail || null,
+    filter_status: filterStatus || null,
+    limit: 80
+  });
+}
+
+/**
+ * [ADMIN] Executa e testa uma query SQL em modo somente-leitura (copilot_ro + sql_guard).
+ */
+function adminTestSql(sqlText) {
+  var adminEmail = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/admin/test-sql', {
+    admin_email: adminEmail,
+    sql: String(sqlText || '')
+  });
 }
