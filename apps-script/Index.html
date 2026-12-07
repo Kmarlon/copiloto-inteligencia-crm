@@ -175,24 +175,53 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .hist-del {
+    .hist-menu-btn {
       position: absolute;
       top: 6px;
       right: 6px;
-      width: 20px;
-      height: 20px;
-      border-radius: 5px;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 13px;
+      font-size: 16px;
       line-height: 1;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
     }
-    .hist-del:hover { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .hist-menu-btn:hover { background: var(--surface-2); color: var(--fg); }
+    .hist-menu {
+      position: absolute;
+      top: 32px;
+      right: 6px;
+      z-index: 40;
+      min-width: 155px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 4px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .hist-menu-action {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--fg);
+      font-size: 12px;
+      text-align: left;
+      padding: 7px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .hist-menu-action:hover { background: var(--surface-hover); }
+    .hist-menu-action.danger { color: #fca5a5; }
+    .hist-menu-action.danger:hover { background: rgba(239, 68, 68, 0.16); color: #fecaca; }
     .sidebar-footer {
       padding: 10px 12px;
       border-top: 1px solid var(--border);
@@ -897,6 +926,30 @@
     const historyItems = [];
     let savedHistoryList = [];
     let activeHistoryId = null;
+    let openHistoryMenuId = null;
+
+    document.addEventListener('click', function() {
+      if (openHistoryMenuId !== null) {
+        openHistoryMenuId = null;
+        renderSidebarHistory();
+      }
+    });
+
+    function toggleHistoryMenu(evt, id) {
+      evt.stopPropagation();
+      openHistoryMenuId = (openHistoryMenuId === id) ? null : id;
+      renderSidebarHistory();
+    }
+
+    function rerunFromSidebar(evt, id) {
+      evt.stopPropagation();
+      openHistoryMenuId = null;
+      const item = savedHistoryList.find(function(x) { return x.id === id; });
+      renderSidebarHistory();
+      if (item && item.pergunta) {
+        submitQuestion(item.pergunta);
+      }
+    }
 
     function formatHistoryDate(isoStr) {
       if (!isoStr) return '';
@@ -963,13 +1016,21 @@
 
       listEl.innerHTML = filtered.map(function(item) {
         const isActive = activeHistoryId === item.id;
+        const isMenuOpen = openHistoryMenuId === item.id;
         const when = formatHistoryDate(item.criado_em);
         const meta = [when, item.row_count + ' reg.', item.resorts_filtro || 'Todas'].filter(Boolean).join(' • ');
+        const menuHtml = isMenuOpen ? `
+          <div class="hist-menu" onclick="event.stopPropagation()">
+            <button type="button" class="hist-menu-action" onclick="rerunFromSidebar(event, ${item.id})">Reexecutar consulta</button>
+            <button type="button" class="hist-menu-action danger" onclick="removeHistoryItem(event, ${item.id})">Apagar consulta</button>
+          </div>
+        ` : '';
         return `
           <div class="hist-item ${isActive ? 'active' : ''}" onclick="openSavedHistory(${item.id})">
             <div class="hist-title" title="${escapeHtml(item.pergunta)}">${escapeHtml(item.pergunta)}</div>
             <div class="hist-meta">${escapeHtml(meta)}</div>
-            <button type="button" class="hist-del" title="Remover do histórico" onclick="removeHistoryItem(event, ${item.id})">×</button>
+            <button type="button" class="hist-menu-btn" title="Opções" onclick="toggleHistoryMenu(event, ${item.id})">⋯</button>
+            ${menuHtml}
           </div>
         `;
       }).join('');
@@ -1011,11 +1072,17 @@
 
     function removeHistoryItem(evt, id) {
       evt.stopPropagation();
+      openHistoryMenuId = null;
+      if (!confirm('Deseja apagar esta consulta do seu histórico?')) {
+        renderSidebarHistory();
+        return;
+      }
       google.script.run
         .withSuccessHandler(function() {
           savedHistoryList = savedHistoryList.filter(function(x) { return x.id !== id; });
           if (activeHistoryId === id) {
             activeHistoryId = null;
+            document.getElementById('thread').innerHTML = '';
           }
           renderSidebarHistory();
         })
