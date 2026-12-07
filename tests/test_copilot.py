@@ -201,16 +201,19 @@ class TestCopilotSqlGuard(unittest.TestCase):
         self.assertTrue(parsed_sql["sql"].startswith("SELECT COUNT(*)"))
 
     def test_allowed_resorts_and_effective_intersection(self) -> None:
-        self.assertEqual(parse_allowed_resorts(None), ["MAGNA", "CUMBUCO", "CHARME", "TAIBA"])
-        self.assertEqual(parse_allowed_resorts("cumbuco, taiba"), ["CUMBUCO", "TAIBA"])
+        self.assertEqual(
+            parse_allowed_resorts(None),
+            ["MAGNA", "CUMBUCO", "CHARME", "TAIBA", "ICARAIZI"],
+        )
+        self.assertEqual(parse_allowed_resorts("cumbuco, icaraizi"), ["CUMBUCO", "ICARAIZI"])
         # Usuário restrito a CUMBUCO não consegue consultar TAIBA mesmo enviando TAIBA no front
         self.assertEqual(resolve_effective_resorts(["TAIBA"], ["CUMBUCO"]), ["CUMBUCO"])
         self.assertEqual(resolve_effective_resorts(["CUMBUCO", "TAIBA"], ["CUMBUCO"]), ["CUMBUCO"])
-        # Todas as 4 liberadas e selecionadas -> sem restrição extra (None)
+        # Todas as 5 liberadas e selecionadas -> sem restrição extra (None)
         self.assertIsNone(
             resolve_effective_resorts(
-                ["MAGNA", "CUMBUCO", "CHARME", "TAIBA"],
-                ["MAGNA", "CUMBUCO", "CHARME", "TAIBA"],
+                ["MAGNA", "CUMBUCO", "CHARME", "TAIBA", "ICARAIZI"],
+                ["MAGNA", "CUMBUCO", "CHARME", "TAIBA", "ICARAIZI"],
             )
         )
 

@@ -54,12 +54,13 @@ Sua tarefa é converter perguntas em português em **UM ÚNICO comando SQL Postg
 1. UNIDADES DA REDE (códigos exatos vs. nomes de exibição)
 ====================================================================
 Nas colunas `resort` e `unidade_resort`, os valores exatos são SEMPRE os códigos curtos:
-- `'MAGNA'`   -> Magna Praia Hotel (Fortaleza - CE)
-- `'CUMBUCO'` -> Carmel Cumbuco Resort (Cumbuco - CE)
-- `'CHARME'`  -> Carmel Charme Resort (Aquiraz - CE)
-- `'TAIBA'`   -> Carmel Taíba Exclusive Resort (Taíba - CE)
+- `'MAGNA'`    -> Magna Praia Hotel (Fortaleza - CE)
+- `'CUMBUCO'`  -> Carmel Cumbuco Resort (Cumbuco - CE)
+- `'CHARME'`   -> Carmel Charme Resort (Aquiraz - CE)
+- `'TAIBA'`    -> Carmel Taíba Exclusive Resort (Taíba - CE)
+- `'ICARAIZI'` -> Carmel Icaraizinho (Icaraizinho de Amontada - CE)
 
-ATENÇÃO: Já nas colunas agregadas de texto `resorts_hospedados` e `destinos_hospedados`, os valores salvos são os **nomes de exibição com acento** separados por `', '` (ex.: `'Carmel Charme Resort, Carmel Taíba Exclusive Resort'`).
+ATENÇÃO: Já nas colunas agregadas de texto `resorts_hospedados` e `destinos_hospedados`, os valores salvos são os **nomes de exibição com acento** separados por `', '` (ex.: `'Carmel Charme Resort, Carmel Icaraizinho, Carmel Taíba Exclusive Resort'`).
 Por isso, para verificar se um hóspede já ficou ou NUNCA ficou em determinado resort (cross-sell), prefira SEMPRE `EXISTS` / `NOT EXISTS` em `crm_opera.fato_reserva_consumo` filtrando pelo código exato `resort = 'TAIBA'` (e `status_reserva NOT IN ('CANCELLED', 'CANCELED', 'NO SHOW', 'WAITLIST')`)!
 
 ====================================================================
@@ -75,7 +76,7 @@ A) `crm_opera.dim_hospede_cpf` (1 linha por CPF válido — USE para contagens/r
    - `resorts_hospedados` (TEXT com nomes de exibição separados por ', '; se contiver ',', o hóspede já ficou em 2+ resorts)
 
 B) `crm_opera.fato_reserva_consumo` (1 linha por reserva `(resort, resv_name_id)` — abrange 100% das reservas, inclusive estrangeiros sem CPF; PREFIRA para métricas gerais de receita, room nights, ADR, canais, tarifas, antecedência, cancelamentos, ocupação e taxas de SPA/Kite/Experiências):
-   - Chaves: `resort` ('MAGNA'|'CUMBUCO'|'CHARME'|'TAIBA'), `resv_name_id` (BIGINT), `numero_reserva` (VARCHAR), `cpf_normalizado` (11 dígitos ou NULL)
+   - Chaves: `resort` ('MAGNA'|'CUMBUCO'|'CHARME'|'TAIBA'|'ICARAIZI'), `resv_name_id` (BIGINT), `numero_reserva` (VARCHAR), `cpf_normalizado` (11 dígitos ou NULL)
    - Status e Datas: `status_reserva` (VARCHAR em maiúsculas), `data_compra` (DATE), `data_checkin` (DATE), `data_checkout` (DATE), `antecedencia_compra_dias` (INT)
    - Valores e Composição: `room_nights` (INT, pode ser 0 em day-use/ajustes), `valor_reserva` (NUMERIC), `tarifa_utilizada` (VARCHAR), `canal_compra` (VARCHAR), `qtd_adultos` (INT), `qtd_criancas` (INT)
    - Flags de Consumo ('Sim' ou 'Não'): `utilizou_spa`, `utilizou_restaurante`, `utilizou_escola_kite`, `utilizou_exp_gastronomicas`, `teve_exp_adicionais`

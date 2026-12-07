@@ -1065,6 +1065,7 @@
           <button type="button" class="unit-btn active" data-resort="CUMBUCO" onclick="toggleResort('CUMBUCO')"><span class="unit-dot"></span>CUMBUCO</button>
           <button type="button" class="unit-btn active" data-resort="CHARME" onclick="toggleResort('CHARME')"><span class="unit-dot"></span>CHARME</button>
           <button type="button" class="unit-btn active" data-resort="TAIBA" onclick="toggleResort('TAIBA')"><span class="unit-dot"></span>TAIBA</button>
+          <button type="button" class="unit-btn active" data-resort="ICARAIZI" onclick="toggleResort('ICARAIZI')"><span class="unit-dot"></span>ICARAIZI</button>
           <button id="unitResetBtn" type="button" class="unit-reset-btn" onclick="selectAllResorts()">Todas</button>
         </div>
         <div id="piiPill" class="pill"></div>
@@ -1160,6 +1161,7 @@
               <label class="check-label"><input type="checkbox" class="adm-resort-chk" value="CUMBUCO" checked /> CUMBUCO</label>
               <label class="check-label"><input type="checkbox" class="adm-resort-chk" value="CHARME" checked /> CHARME</label>
               <label class="check-label"><input type="checkbox" class="adm-resort-chk" value="TAIBA" checked /> TAIBA</label>
+              <label class="check-label"><input type="checkbox" class="adm-resort-chk" value="ICARAIZI" checked /> ICARAIZI</label>
             </div>
 
             <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -1255,7 +1257,7 @@
     let currentUser = null;
     let activePromptTab = 'marketing';
     let chipsCollapsed = false;
-    const ALL_RESORTS = ['MAGNA', 'CUMBUCO', 'CHARME', 'TAIBA'];
+    const ALL_RESORTS = ['MAGNA', 'CUMBUCO', 'CHARME', 'TAIBA', 'ICARAIZI'];
     let allowedUserResorts = ALL_RESORTS.slice();
     let selectedResorts = ALL_RESORTS.slice();
     const historyItems = [];
@@ -1395,8 +1397,8 @@
       }
       tbody.innerHTML = adminUsersCache.map(function(u) {
         const isSelf = currentUser && u.email === currentUser.email;
-        const resortsLabel = (!u.allowed_resorts || u.allowed_resorts.length >= 4)
-          ? 'Todas (4)'
+        const resortsLabel = (!u.allowed_resorts || u.allowed_resorts.length >= ALL_RESORTS.length)
+          ? 'Todas (' + ALL_RESORTS.length + ')'
           : u.allowed_resorts.join(', ');
         return `
           <tr>
@@ -2030,7 +2032,7 @@
         {
           title: 'Engenharia de Cardápio (Top 5)',
           sub: '5 itens mais pedidos em quantidade por resort',
-          prompt: 'Mostre os 5 itens de A&B do Simphony mais consumidos em quantidade em cada resort (MAGNA, CUMBUCO, CHARME e TAIBA)'
+          prompt: 'Mostre os 5 itens de A&B do Simphony mais consumidos em quantidade em cada resort (MAGNA, CUMBUCO, CHARME, TAIBA e ICARAIZI)'
         },
         {
           title: 'Top 10 Bebidas, Vinhos & Drinks',

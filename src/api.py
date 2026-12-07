@@ -34,7 +34,7 @@ logger = logging.getLogger("carmel_copilot.api")
 # -----------------------------------------------------------------------------
 # Schemas Request / Response
 # -----------------------------------------------------------------------------
-ALL_RESORTS_ORDER: tuple[str, ...] = ("MAGNA", "CUMBUCO", "CHARME", "TAIBA")
+ALL_RESORTS_ORDER: tuple[str, ...] = ("MAGNA", "CUMBUCO", "CHARME", "TAIBA", "ICARAIZI")
 VALID_RESORTS: frozenset[str] = frozenset(ALL_RESORTS_ORDER)
 
 
