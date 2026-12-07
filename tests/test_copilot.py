@@ -4,7 +4,7 @@ import unittest
 
 from src.api import normalize_selected_resorts
 from src.config import Settings
-from src.gemini_service import resolve_llm_provider, resolve_openrouter_model
+from src.gemini_service import parse_llm_json, resolve_llm_provider, resolve_openrouter_model
 from src.sql_guard import (
     SQLValidationError,
     apply_pii_policy,
@@ -187,6 +187,15 @@ class TestCopilotSqlGuard(unittest.TestCase):
             ["TAIBA", "CUMBUCO"],
         )
         self.assertEqual(normalize_selected_resorts(None), [])
+
+    def test_parse_llm_json_handles_multiline_and_wrapper_text(self) -> None:
+        raw_multiline = 'Texto antes {"sql": "SELECT 1\nFROM crm_opera.dim_hospede_cpf", "reason": null} fim'
+        parsed = parse_llm_json(raw_multiline)
+        self.assertIn("SELECT 1", parsed["sql"])
+
+        raw_sql_only = "```sql\nSELECT COUNT(*) FROM crm_opera.dim_hospede_cpf LIMIT 10\n```"
+        parsed_sql = parse_llm_json(raw_sql_only)
+        self.assertTrue(parsed_sql["sql"].startswith("SELECT COUNT(*)"))
 
 
 if __name__ == "__main__":

@@ -46,6 +46,39 @@ def _strip_json_fences(raw: str) -> str:
     return text.strip()
 
 
+def parse_llm_json(raw: str) -> dict[str, Any]:
+    """
+    Faz parsing tolerante do JSON retornado pela LLM:
+    - Aceita quebras de linha literais dentro de strings SQL (`strict=False`).
+    - Extrai o objeto `{...}` caso a LLM inclua texto antes/depois do JSON.
+    - Fallback seguro caso a LLM retorne diretamente um SELECT/WITH sem wrapper JSON.
+    """
+    cleaned = _strip_json_fences(raw)
+    try:
+        parsed = json.loads(cleaned, strict=False)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        candidate = cleaned[start : end + 1]
+        try:
+            parsed = json.loads(candidate, strict=False)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+    upper_head = cleaned.lstrip().upper()
+    if upper_head.startswith("SELECT ") or upper_head.startswith("WITH "):
+        return {"sql": cleaned, "explanation": None, "reason": None}
+
+    raise GeminiServiceError("Não foi possível interpretar o SQL gerado pela IA.")
+
+
 class GeminiService:
     """Cliente enxuto compatível com Gemini API nativa e OpenRouter (Text-to-SQL + Resumo Zero-PII)."""
 
@@ -73,7 +106,7 @@ class GeminiService:
 
         generation_config: dict[str, Any] = {
             "temperature": temperature,
-            "maxOutputTokens": 1200,
+            "maxOutputTokens": 2048,
         }
         if json_mode:
             generation_config["responseMimeType"] = "application/json"
@@ -124,7 +157,7 @@ class GeminiService:
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": temperature,
-            "max_tokens": 1200,
+            "max_tokens": 2048,
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
@@ -221,12 +254,11 @@ class GeminiService:
             json_mode=True,
             temperature=0.0,
         )
-        cleaned = _strip_json_fences(raw)
         try:
-            parsed = json.loads(cleaned)
-        except json.JSONDecodeError as exc:
-            logger.warning("LLM devolveu JSON inválido no Text-to-SQL: %s", raw[:300])
-            raise GeminiServiceError("Não foi possível interpretar o SQL gerado pela IA.") from exc
+            parsed = parse_llm_json(raw)
+        except GeminiServiceError:
+            logger.warning("LLM devolveu JSON inválido no Text-to-SQL: %s", raw[:400])
+            raise
 
         return {
             "sql": parsed.get("sql"),
@@ -265,10 +297,9 @@ class GeminiService:
             json_mode=True,
             temperature=0.0,
         )
-        cleaned = _strip_json_fences(raw)
         try:
-            parsed = json.loads(cleaned)
-        except json.JSONDecodeError:
+            parsed = parse_llm_json(raw)
+        except GeminiServiceError:
             return None
         return parsed.get("sql")
 

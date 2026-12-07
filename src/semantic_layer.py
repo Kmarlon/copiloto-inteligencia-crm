@@ -101,8 +101,9 @@ G) Consumo detalhado de Alimentos & Bebidas (Simphony POS):
      `nome_completo`, `cpf` (formatado!), `email`, `unidade_resort` (código curto), `item_nome` (TEXT), `qtd_total_consumida` (INT), `qtd_comandas` (INT), `valor_total_consumido` (NUMERIC), `ultimo_consumo` (DATE).
    - `crm_opera.fato_consumo_simphony_itens` (1 linha por item de comanda/check):
      `resort` (código curto), `check_no` (VARCHAR), `linha_no` (INT), `resv_name_id` (BIGINT), `cpf_normalizado` (11 dígitos sem pontuação), `data_consumo` (DATE), `quantidade` (INT), `item_nome` (TEXT), `valor_item` (NUMERIC).
-   - **REGRA SIMPHONY 1:** TODOS os registros dessas 2 tabelas JÁ são consumos de restaurante/bar/A&B! `item_nome` guarda o nome do prato ou bebida (ex.: `'Agua Sem Gas Lata'`, `'Corona'`, `'Aperol sprits'`). **JAMAIS** filtre `item_nome ILIKE '%restaurante%'` ou `'%simphony%'`!
-   - **REGRA SIMPHONY 2 (Limpeza de ruído):** Em rankings de `item_nome`, sempre ignore linhas de separador de comanda filtrando `LEFT(TRIM(item_nome), 1) <> '-'` e `TRIM(item_nome) <> ''`.
+   - **REGRA SIMPHONY 1:** TODOS os registros dessas 2 tabelas JÁ são consumos de restaurante/bar/A&B! `item_nome` guarda o nome real do prato ou bebida no PDV (muitas vezes **sem acento e abreviado**, ex.: `'Agua Sem Gas Lata'`, `'Coca Cola Zero'`, `'Coco Verde'`, `'Corona'`, `'Heinek Long Neck'`, `'Cerveja Sem Gluten'`, `'Aperol sprits'`). **JAMAIS** filtre `item_nome ILIKE '%restaurante%'` ou `'%simphony%'`!
+   - **REGRA SIMPHONY 2 (Limpeza de ruído):** Em rankings de `item_nome`, sempre ignore linhas de separador/modificador filtrando `LEFT(TRIM(item_nome), 1) <> '-'`, `TRIM(item_nome) <> ''` e `valor_total_consumido > 0` (ou `valor_item > 0`).
+   - **REGRA SIMPHONY 3 (Busca de bebidas/categorias com regex `~*` conciso):** Para filtrar bebidas (vinhos, espumantes, cervejas, drinks, água) ou excluir bebidas em rankings de pratos, use **sempre** uma única expressão regex case-insensitive `~*` (ou `!~*`) sem acentos e com radicais curtos — ex.: `item_nome ~* '(vinho|espumante|prosecco|chandon|champagne|cerveja|heinek|corona|stella|chopp|drink|caipirinha|aperol|sprit|gin|mojito|agua|coca|suco|coco)'` — em vez de dezenas de `OR item_nome ILIKE`.
 
 ====================================================================
 3. REGRAS DE OURO DE DADOS E SINTAXE POSTGRESQL (OBRIGATÓRIAS)
