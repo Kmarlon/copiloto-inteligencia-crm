@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from src.api import normalize_selected_resorts
+from src.api import normalize_selected_resorts, parse_allowed_resorts, resolve_effective_resorts
 from src.config import Settings
 from src.gemini_service import parse_llm_json, resolve_llm_provider, resolve_openrouter_model
 from src.sql_guard import (
@@ -199,6 +199,24 @@ class TestCopilotSqlGuard(unittest.TestCase):
         raw_sql_only = "```sql\nSELECT COUNT(*) FROM crm_opera.dim_hospede_cpf LIMIT 10\n```"
         parsed_sql = parse_llm_json(raw_sql_only)
         self.assertTrue(parsed_sql["sql"].startswith("SELECT COUNT(*)"))
+
+    def test_allowed_resorts_and_effective_intersection(self) -> None:
+        self.assertEqual(parse_allowed_resorts(None), ["MAGNA", "CUMBUCO", "CHARME", "TAIBA"])
+        self.assertEqual(parse_allowed_resorts("cumbuco, taiba"), ["CUMBUCO", "TAIBA"])
+        # Usuário restrito a CUMBUCO não consegue consultar TAIBA mesmo enviando TAIBA no front
+        self.assertEqual(resolve_effective_resorts(["TAIBA"], ["CUMBUCO"]), ["CUMBUCO"])
+        self.assertEqual(resolve_effective_resorts(["CUMBUCO", "TAIBA"], ["CUMBUCO"]), ["CUMBUCO"])
+        # Todas as 4 liberadas e selecionadas -> sem restrição extra (None)
+        self.assertIsNone(
+            resolve_effective_resorts(
+                ["MAGNA", "CUMBUCO", "CHARME", "TAIBA"],
+                ["MAGNA", "CUMBUCO", "CHARME", "TAIBA"],
+            )
+        )
+
+    def test_default_admin_email_configured(self) -> None:
+        settings = Settings()
+        self.assertIn("kevin.almeida@carmelhoteis.com.br", settings.copilot_admin_emails_set)
 
 
 if __name__ == "__main__":

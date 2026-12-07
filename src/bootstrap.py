@@ -89,17 +89,33 @@ def run_bootstrap(settings: Settings) -> None:
                     role_name,
                 )
 
-            # 3. Seed inicial de e-mails autorizados a partir do .env (não sobrescreve ajustes manuais)
+            # 3. Seed inicial de e-mails autorizados e administradores a partir do .env
             pii_set = settings.copilot_pii_emails_set
+            admin_set = settings.copilot_admin_emails_set
             for email in sorted(settings.copilot_allowed_emails_set):
                 cur.execute(
                     """
                     INSERT INTO crm_copilot.cfg_usuarios (
-                        email, nome_exibicao, area, ativo, pode_ver_pii
-                    ) VALUES (%s, %s, %s, TRUE, %s)
+                        email, nome_exibicao, area, ativo, pode_ver_pii, is_admin
+                    ) VALUES (%s, %s, %s, TRUE, %s, %s)
                     ON CONFLICT (email) DO NOTHING;
                     """,
-                    (email, email.split("@")[0], "Workspace", email in pii_set),
+                    (email, email.split("@")[0], "Workspace", email in pii_set, email in admin_set),
+                )
+
+            # Garante que administradores configurados em COPILOT_ADMIN_EMAILS sempre tenham perfil Admin ativo
+            for admin_email in sorted(admin_set):
+                cur.execute(
+                    """
+                    INSERT INTO crm_copilot.cfg_usuarios (
+                        email, nome_exibicao, area, ativo, pode_ver_pii, is_admin
+                    ) VALUES (%s, %s, 'TI / Admin', TRUE, TRUE, TRUE)
+                    ON CONFLICT (email) DO UPDATE SET
+                        is_admin      = TRUE,
+                        ativo         = TRUE,
+                        atualizado_em = NOW();
+                    """,
+                    (admin_email, admin_email.split("@")[0]),
                 )
         conn.commit()
 

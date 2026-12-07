@@ -117,3 +117,47 @@ function deleteChatHistoryItem(id, clearAll) {
   }
   return _postApi_('/v1/chat/history/delete', payload);
 }
+
+/**
+ * [ADMIN] Lista todos os usuários cadastrados e suas permissões.
+ */
+function adminListUsers() {
+  var adminEmail = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/admin/users', { admin_email: adminEmail });
+}
+
+/**
+ * [ADMIN] Adiciona ou atualiza um usuário e suas permissões (ativo, PII, admin, bases).
+ */
+function adminSaveUser(userData) {
+  var adminEmail = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/admin/users/save', {
+    admin_email: adminEmail,
+    email: String(userData.email || '').trim().toLowerCase(),
+    nome_exibicao: userData.nome_exibicao || '',
+    area: userData.area || 'Workspace',
+    ativo: Boolean(userData.ativo),
+    pode_ver_pii: Boolean(userData.pode_ver_pii),
+    is_admin: Boolean(userData.is_admin),
+    allowed_resorts: Array.isArray(userData.allowed_resorts) ? userData.allowed_resorts : []
+  });
+}
+
+/**
+ * [ADMIN] Remove um usuário da tabela crm_copilot.cfg_usuarios.
+ */
+function adminDeleteUser(targetEmail) {
+  var adminEmail = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/admin/users/delete', {
+    admin_email: adminEmail,
+    target_email: String(targetEmail || '').trim().toLowerCase()
+  });
+}
+
+/**
+ * [ADMIN] Consulta os últimos registros da auditoria LGPD.
+ */
+function adminGetAuditLog() {
+  var adminEmail = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/admin/audit', { admin_email: adminEmail });
+}

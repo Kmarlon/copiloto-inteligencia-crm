@@ -34,26 +34,8 @@ logger = logging.getLogger("carmel_copilot.api")
 # -----------------------------------------------------------------------------
 # Schemas Request / Response
 # -----------------------------------------------------------------------------
-class UserAccessRequest(BaseModel):
-    email: str = Field(..., min_length=5, max_length=254)
-
-
-class UserAccessResponse(BaseModel):
-    email: str
-    authorized: bool
-    pode_ver_pii: bool
-    nome_exibicao: Optional[str] = None
-    area: Optional[str] = None
-    reason: Optional[str] = None
-
-
-class AskRequest(BaseModel):
-    email: str = Field(..., min_length=5, max_length=254)
-    question: str = Field(..., min_length=3, max_length=1000)
-    resorts: Optional[list[str]] = Field(default=None)
-
-
-VALID_RESORTS: frozenset[str] = frozenset({"MAGNA", "CUMBUCO", "CHARME", "TAIBA"})
+ALL_RESORTS_ORDER: tuple[str, ...] = ("MAGNA", "CUMBUCO", "CHARME", "TAIBA")
+VALID_RESORTS: frozenset[str] = frozenset(ALL_RESORTS_ORDER)
 
 
 def normalize_selected_resorts(resorts: Optional[list[str]]) -> list[str]:
@@ -66,6 +48,56 @@ def normalize_selected_resorts(resorts: Optional[list[str]]) -> list[str]:
         if code in VALID_RESORTS and code not in cleaned:
             cleaned.append(code)
     return cleaned
+
+
+def parse_allowed_resorts(raw_resorts: Optional[str]) -> list[str]:
+    """Converte `resorts_permitidos` do banco em lista de bases válidas (vazio/NULL = todas)."""
+    if not raw_resorts or raw_resorts.strip() in {"", "*"}:
+        return list(ALL_RESORTS_ORDER)
+    parsed = normalize_selected_resorts(raw_resorts.split(","))
+    return parsed if parsed else list(ALL_RESORTS_ORDER)
+
+
+def resolve_effective_resorts(
+    requested: Optional[list[str]],
+    allowed: list[str],
+) -> Optional[list[str]]:
+    """
+    Intersecta as bases solicitadas pelo front-end com as bases permitidas do usuário.
+    Retorna `None` apenas quando todas as 4 bases estão liberadas e selecionadas.
+    """
+    allowed_clean = normalize_selected_resorts(allowed) or list(ALL_RESORTS_ORDER)
+    requested_clean = normalize_selected_resorts(requested)
+    if requested_clean:
+        effective = [r for r in requested_clean if r in allowed_clean]
+        if not effective:
+            effective = list(allowed_clean)
+    else:
+        effective = list(allowed_clean)
+    if len(effective) >= len(VALID_RESORTS):
+        return None
+    return effective
+
+
+class UserAccessRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+
+
+class UserAccessResponse(BaseModel):
+    email: str
+    authorized: bool
+    pode_ver_pii: bool
+    is_admin: bool = False
+    allowed_resorts: list[str] = Field(default_factory=lambda: list(ALL_RESORTS_ORDER))
+    nome_exibicao: Optional[str] = None
+    area: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class AskRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=254)
+    question: str = Field(..., min_length=3, max_length=1000)
+    resorts: Optional[list[str]] = Field(default=None)
 
 
 class AskResponse(BaseModel):
@@ -123,6 +155,61 @@ class HistoryDeleteRequest(BaseModel):
     clear_all: bool = False
 
 
+class AdminRequest(BaseModel):
+    admin_email: str = Field(..., min_length=5, max_length=254)
+
+
+class AdminUserItem(BaseModel):
+    email: str
+    nome_exibicao: Optional[str] = None
+    area: Optional[str] = None
+    ativo: bool = True
+    pode_ver_pii: bool = False
+    is_admin: bool = False
+    allowed_resorts: list[str] = Field(default_factory=lambda: list(ALL_RESORTS_ORDER))
+    total_consultas: int = 0
+    ultima_consulta: Optional[str] = None
+    criado_em: Optional[str] = None
+    atualizado_em: Optional[str] = None
+
+
+class AdminUsersListResponse(BaseModel):
+    users: list[AdminUserItem] = Field(default_factory=list)
+
+
+class AdminUserSaveRequest(BaseModel):
+    admin_email: str = Field(..., min_length=5, max_length=254)
+    email: str = Field(..., min_length=5, max_length=254)
+    nome_exibicao: Optional[str] = Field(default=None, max_length=120)
+    area: Optional[str] = Field(default=None, max_length=60)
+    ativo: bool = True
+    pode_ver_pii: bool = False
+    is_admin: bool = False
+    allowed_resorts: Optional[list[str]] = Field(default=None)
+
+
+class AdminUserDeleteRequest(BaseModel):
+    admin_email: str = Field(..., min_length=5, max_length=254)
+    target_email: str = Field(..., min_length=5, max_length=254)
+
+
+class AdminAuditItem(BaseModel):
+    id: int
+    criado_em: str
+    email_usuario: str
+    autorizado: bool
+    pode_ver_pii: bool
+    status: str
+    qtd_linhas: int
+    latencia_ms: int
+    pergunta: str
+    mensagem_erro: Optional[str] = None
+
+
+class AdminAuditListResponse(BaseModel):
+    items: list[AdminAuditItem] = Field(default_factory=list)
+
+
 # -----------------------------------------------------------------------------
 # Helpers de Serialização, ACL e Banco
 # -----------------------------------------------------------------------------
@@ -177,7 +264,9 @@ def resolve_user_access(email: str, settings: Settings) -> UserAccessResponse:
                 with conn.cursor() as cur:
                     cur.execute(
                         """
-                        SELECT email, nome_exibicao, area, ativo, pode_ver_pii
+                        SELECT email, nome_exibicao, area, ativo, pode_ver_pii,
+                               COALESCE(is_admin, FALSE) AS is_admin,
+                               resorts_permitidos
                         FROM crm_copilot.cfg_usuarios
                         WHERE LOWER(email) = %s
                         LIMIT 1;
@@ -191,14 +280,18 @@ def resolve_user_access(email: str, settings: Settings) -> UserAccessResponse:
                         email=normalized,
                         authorized=False,
                         pode_ver_pii=False,
+                        is_admin=False,
                         nome_exibicao=row.get("nome_exibicao"),
                         area=row.get("area"),
                         reason="Usuário desativado em crm_copilot.cfg_usuarios.",
                     )
+                is_admin = bool(row.get("is_admin")) or (normalized in settings.copilot_admin_emails_set)
                 return UserAccessResponse(
                     email=normalized,
                     authorized=True,
                     pode_ver_pii=bool(row["pode_ver_pii"]),
+                    is_admin=is_admin,
+                    allowed_resorts=parse_allowed_resorts(row.get("resorts_permitidos")),
                     nome_exibicao=row.get("nome_exibicao"),
                     area=row.get("area"),
                 )
@@ -206,20 +299,34 @@ def resolve_user_access(email: str, settings: Settings) -> UserAccessResponse:
             logger.warning("Não foi possível consultar crm_copilot.cfg_usuarios (usando fallback .env): %s", exc)
 
     # 2) Fallback / complemento por variáveis de ambiente no Dockge
-    if normalized in settings.copilot_allowed_emails_set:
+    is_env_admin = normalized in settings.copilot_admin_emails_set
+    if normalized in settings.copilot_allowed_emails_set or is_env_admin:
         return UserAccessResponse(
             email=normalized,
             authorized=True,
-            pode_ver_pii=normalized in settings.copilot_pii_emails_set,
-            area="Workspace",
+            pode_ver_pii=(normalized in settings.copilot_pii_emails_set) or is_env_admin,
+            is_admin=is_env_admin,
+            allowed_resorts=list(ALL_RESORTS_ORDER),
+            area="TI / Admin" if is_env_admin else "Workspace",
         )
 
     return UserAccessResponse(
         email=normalized,
         authorized=False,
         pode_ver_pii=False,
+        is_admin=False,
         reason="Conta não habilitada para uso do Carmel Inteligência CRM.",
     )
+
+
+def _require_admin(admin_email: str, settings: Settings) -> UserAccessResponse:
+    access = resolve_user_access(admin_email, settings)
+    if not access.authorized or not access.is_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Acesso negado: esta operação requer permissão de Administrador.",
+        )
+    return access
 
 
 def _execute_readonly_sql(sql: str, settings: Settings) -> tuple[list[str], list[dict[str, Any]]]:
@@ -497,6 +604,233 @@ def delete_chat_history(
     return {"deleted": deleted}
 
 
+# -----------------------------------------------------------------------------
+# Endpoints Administrativos (Gestão de Usuários, Permissões e Auditoria LGPD)
+# -----------------------------------------------------------------------------
+@app.post("/v1/chat/admin/users", response_model=AdminUsersListResponse)
+def admin_list_users(
+    payload: AdminRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> AdminUsersListResponse:
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    _require_admin(payload.admin_email, settings)
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        raise HTTPException(status_code=503, detail="DATABASE_URL não configurada no servidor.")
+
+    with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    u.email,
+                    u.nome_exibicao,
+                    u.area,
+                    u.ativo,
+                    u.pode_ver_pii,
+                    COALESCE(u.is_admin, FALSE) AS is_admin,
+                    u.resorts_permitidos,
+                    u.criado_em,
+                    u.atualizado_em,
+                    COALESCE(a.total_consultas, 0) AS total_consultas,
+                    a.ultima_consulta
+                FROM crm_copilot.cfg_usuarios u
+                LEFT JOIN (
+                    SELECT
+                        LOWER(email_usuario) AS email_key,
+                        COUNT(*)::INTEGER AS total_consultas,
+                        MAX(criado_em) AS ultima_consulta
+                    FROM crm_copilot.audit_log
+                    GROUP BY LOWER(email_usuario)
+                ) a ON a.email_key = LOWER(u.email)
+                ORDER BY COALESCE(u.is_admin, FALSE) DESC, u.ativo DESC, u.email ASC;
+                """
+            )
+            rows = cur.fetchall()
+
+    users = [
+        AdminUserItem(
+            email=str(r["email"]),
+            nome_exibicao=r.get("nome_exibicao"),
+            area=r.get("area"),
+            ativo=bool(r["ativo"]),
+            pode_ver_pii=bool(r["pode_ver_pii"]),
+            is_admin=bool(r["is_admin"]),
+            allowed_resorts=parse_allowed_resorts(r.get("resorts_permitidos")),
+            total_consultas=int(r.get("total_consultas") or 0),
+            ultima_consulta=_serialize_value(r.get("ultima_consulta")),
+            criado_em=_serialize_value(r.get("criado_em")),
+            atualizado_em=_serialize_value(r.get("atualizado_em")),
+        )
+        for r in rows
+    ]
+    return AdminUsersListResponse(users=users)
+
+
+@app.post("/v1/chat/admin/users/save", response_model=AdminUserItem)
+def admin_save_user(
+    payload: AdminUserSaveRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> AdminUserItem:
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    admin_access = _require_admin(payload.admin_email, settings)
+
+    target_email = payload.email.strip().lower()
+    if "@" not in target_email:
+        raise HTTPException(status_code=400, detail="Informe um e-mail corporativo válido.")
+
+    domain = target_email.rsplit("@", 1)[-1]
+    allowed_domains = settings.copilot_allowed_domains_set
+    if allowed_domains and domain not in allowed_domains:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Apenas contas do domínio permitido ({', '.join(sorted(allowed_domains))}) podem ser cadastradas.",
+        )
+
+    if target_email == admin_access.email and (not payload.ativo or not payload.is_admin):
+        raise HTTPException(
+            status_code=400,
+            detail="Você não pode desativar ou remover a própria permissão de Administrador.",
+        )
+
+    clean_resorts = normalize_selected_resorts(payload.allowed_resorts)
+    if not clean_resorts or len(clean_resorts) >= len(VALID_RESORTS):
+        resorts_db_val: Optional[str] = None
+        effective_resorts = list(ALL_RESORTS_ORDER)
+    else:
+        resorts_db_val = ",".join(clean_resorts)
+        effective_resorts = clean_resorts
+
+    nome = (payload.nome_exibicao or "").strip() or target_email.split("@")[0]
+    area = (payload.area or "").strip() or "Workspace"
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        raise HTTPException(status_code=503, detail="DATABASE_URL não configurada no servidor.")
+
+    with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO crm_copilot.cfg_usuarios (
+                    email, nome_exibicao, area, ativo, pode_ver_pii,
+                    is_admin, resorts_permitidos, atualizado_em
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+                ON CONFLICT (email) DO UPDATE SET
+                    nome_exibicao      = EXCLUDED.nome_exibicao,
+                    area               = EXCLUDED.area,
+                    ativo              = EXCLUDED.ativo,
+                    pode_ver_pii       = EXCLUDED.pode_ver_pii,
+                    is_admin           = EXCLUDED.is_admin,
+                    resorts_permitidos = EXCLUDED.resorts_permitidos,
+                    atualizado_em      = NOW()
+                RETURNING email, nome_exibicao, area, ativo, pode_ver_pii,
+                          is_admin, resorts_permitidos, criado_em, atualizado_em;
+                """,
+                (
+                    target_email,
+                    nome,
+                    area,
+                    payload.ativo,
+                    payload.pode_ver_pii,
+                    payload.is_admin,
+                    resorts_db_val,
+                ),
+            )
+            r = cur.fetchone()
+        conn.commit()
+
+    return AdminUserItem(
+        email=str(r["email"]),
+        nome_exibicao=r.get("nome_exibicao"),
+        area=r.get("area"),
+        ativo=bool(r["ativo"]),
+        pode_ver_pii=bool(r["pode_ver_pii"]),
+        is_admin=bool(r["is_admin"]),
+        allowed_resorts=effective_resorts,
+        criado_em=_serialize_value(r.get("criado_em")),
+        atualizado_em=_serialize_value(r.get("atualizado_em")),
+    )
+
+
+@app.post("/v1/chat/admin/users/delete")
+def admin_delete_user(
+    payload: AdminUserDeleteRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> dict[str, Any]:
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    admin_access = _require_admin(payload.admin_email, settings)
+
+    target_email = payload.target_email.strip().lower()
+    if target_email == admin_access.email:
+        raise HTTPException(
+            status_code=400,
+            detail="Você não pode remover a própria conta de Administrador.",
+        )
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        raise HTTPException(status_code=503, detail="DATABASE_URL não configurada no servidor.")
+
+    with psycopg.connect(admin_conninfo) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM crm_copilot.cfg_usuarios WHERE LOWER(email) = %s;",
+                (target_email,),
+            )
+            deleted = cur.rowcount or 0
+        conn.commit()
+    return {"deleted": deleted, "email": target_email}
+
+
+@app.post("/v1/chat/admin/audit", response_model=AdminAuditListResponse)
+def admin_get_audit_log(
+    payload: AdminRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> AdminAuditListResponse:
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+    _require_admin(payload.admin_email, settings)
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        return AdminAuditListResponse(items=[])
+
+    with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, criado_em, email_usuario, autorizado, pode_ver_pii,
+                       status, qtd_linhas, latencia_ms, pergunta, mensagem_erro
+                FROM crm_copilot.audit_log
+                ORDER BY criado_em DESC, id DESC
+                LIMIT 60;
+                """
+            )
+            rows = cur.fetchall()
+
+    items = [
+        AdminAuditItem(
+            id=int(r["id"]),
+            criado_em=_serialize_value(r["criado_em"]),
+            email_usuario=str(r["email_usuario"]),
+            autorizado=bool(r["autorizado"]),
+            pode_ver_pii=bool(r["pode_ver_pii"]),
+            status=str(r["status"]),
+            qtd_linhas=int(r.get("qtd_linhas") or 0),
+            latencia_ms=int(r.get("latencia_ms") or 0),
+            pergunta=str(r["pergunta"]),
+            mensagem_erro=r.get("mensagem_erro"),
+        )
+        for r in rows
+    ]
+    return AdminAuditListResponse(items=items)
+
+
 @app.post("/v1/chat/ask", response_model=AskResponse)
 async def ask_copilot(
     payload: AskRequest,
@@ -525,13 +859,13 @@ async def ask_copilot(
 
     gemini = GeminiService(settings)
     validated_sql: Optional[str] = None
-    selected_resorts = normalize_selected_resorts(payload.resorts)
+    active_resort_filter = resolve_effective_resorts(payload.resorts, access.allowed_resorts)
 
     try:
         # 1. Text-to-SQL (nenhum dado de hóspede vai para o Gemini nesta etapa)
         sql_result = await gemini.question_to_sql(
             payload.question,
-            resorts=selected_resorts if selected_resorts and len(selected_resorts) < len(VALID_RESORTS) else None,
+            resorts=active_resort_filter,
         )
         raw_sql = sql_result.get("sql")
         if not raw_sql:
@@ -563,9 +897,6 @@ async def ask_copilot(
 
         # 3. Execução física em READ ONLY no Postgres via rede interna db-net
         #    (com 1 tentativa silenciosa de auto-reparo Zero-PII em caso de erro SQL)
-        active_resort_filter = (
-            selected_resorts if selected_resorts and len(selected_resorts) < len(VALID_RESORTS) else None
-        )
         try:
             columns, rows = _execute_readonly_sql(validated_sql, settings)
         except psycopg.Error as first_db_exc:

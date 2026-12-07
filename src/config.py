@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     copilot_allowed_domains: str = Field(default="", alias="COPILOT_ALLOWED_DOMAINS")
     copilot_allowed_emails: str = Field(default="", alias="COPILOT_ALLOWED_EMAILS")
     copilot_pii_emails: str = Field(default="", alias="COPILOT_PII_EMAILS")
+    copilot_admin_emails: str = Field(
+        default="kevin.almeida@carmelhoteis.com.br",
+        alias="COPILOT_ADMIN_EMAILS",
+    )
 
     # --- Limites ---
     copilot_max_rows: int = Field(default=200, alias="COPILOT_MAX_ROWS")
@@ -90,6 +94,10 @@ class Settings(BaseSettings):
     @property
     def copilot_pii_emails_set(self) -> set[str]:
         return {e.strip().lower() for e in self.copilot_pii_emails.split(",") if e.strip()}
+
+    @property
+    def copilot_admin_emails_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.copilot_admin_emails.split(",") if e.strip()}
 
     @property
     def parsed_db_target(self) -> tuple[str, int, str, str]:
