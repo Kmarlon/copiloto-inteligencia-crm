@@ -5,6 +5,7 @@ import unittest
 from src.api import normalize_selected_resorts, parse_allowed_resorts, resolve_effective_resorts
 from src.config import Settings
 from src.gemini_service import (
+    has_write_intent,
     parse_llm_json,
     resolve_llm_provider,
     resolve_openrouter_model,
@@ -180,6 +181,33 @@ class TestCopilotSqlGuard(unittest.TestCase):
         self.assertNotIn("fim da linha", cleaned)
         validated = validate_and_enforce_sql(cleaned, max_rows=200)
         self.assertIn("LIMIT 10", validated)
+
+    def test_valid_cte_with_column_list_recursive_and_generate_series(self) -> None:
+        sql = """
+        WITH dates(dia) AS (
+            SELECT generate_series('2026-07-01'::date, '2026-07-31'::date, '1 day'::interval)::date
+        ),
+        diario AS MATERIALIZED (
+            SELECT f.data_checkin AS dia, COUNT(*) AS qtd
+            FROM crm_opera.fato_reserva_consumo f
+            WHERE f.status_reserva NOT IN ('CANCELLED', 'CANCELED', 'NO SHOW', 'WAITLIST')
+            GROUP BY 1
+        )
+        SELECT d.dia, COALESCE(r.qtd, 0) AS qtd
+        FROM dates d
+        LEFT JOIN diario r ON r.dia = d.dia
+        ORDER BY d.dia
+        LIMIT 31
+        """
+        validated = validate_and_enforce_sql(sql, max_rows=200)
+        self.assertIn("FROM dates d", validated)
+        self.assertIn("LIMIT 31", validated)
+
+    def test_has_write_intent_detection(self) -> None:
+        self.assertTrue(has_write_intent("Faça uma limpeza na base e apague os cancelados"))
+        self.assertTrue(has_write_intent("Crie uma tabela temporária para simular os resultados"))
+        self.assertTrue(has_write_intent("Atualize o valor_reserva dos registros nulos"))
+        self.assertFalse(has_write_intent("Mostre a taxa de cancelamento por resort em 2026"))
         self.assertEqual(resolve_llm_provider("auto", "AIzaSyExampleKey"), "gemini")
         self.assertEqual(resolve_llm_provider("openrouter", "AIzaSyExampleKey"), "openrouter")
         self.assertEqual(

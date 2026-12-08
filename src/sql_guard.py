@@ -96,10 +96,14 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
             f"Acesso ao objeto/schema '{forbidden_schema.group(1)}' é proibido."
         )
 
-    # Extrai nomes de CTEs (WITH nome AS (...)) para não confundir com nomes de tabela
+    # Extrai nomes de CTEs (suporta WITH, WITH RECURSIVE, lista de colunas `cte(a, b) AS`, MATERIALIZED)
     cte_names = {
         m.group(1).lower()
-        for m in re.finditer(r"(?:\bwith|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", sql_for_inspection, re.IGNORECASE)
+        for m in re.finditer(
+            r"(?:\bwith(?:\s+recursive)?|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:\([^)]*\))?\s+as\s+(?:(?:not\s+)?materialized\s+)?\(",
+            sql_for_inspection,
+            re.IGNORECASE,
+        )
     }
 
     # Remove expressões SQL que usam a palavra-chave FROM fora de cláusula de tabela
@@ -132,7 +136,17 @@ def validate_and_enforce_sql(raw_sql: str, max_rows: int = 200) -> str:
         if rel in cte_names:
             continue
         # Ignora palavras reservadas e funções set-returning seguras do PostgreSQL
-        if rel in {"lateral", "unnest", "generate_series", "string_to_array", "regexp_split_to_table"}:
+        if rel in {
+            "lateral",
+            "unnest",
+            "generate_series",
+            "string_to_array",
+            "regexp_split_to_table",
+            "json_array_elements",
+            "jsonb_array_elements",
+            "json_each",
+            "jsonb_each",
+        }:
             continue
         normalized = rel if "." in rel else f"crm_opera.{rel}"
         if normalized not in ALLOWED_RELATIONS:

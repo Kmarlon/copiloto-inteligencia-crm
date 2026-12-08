@@ -17,11 +17,14 @@
 
     function formatMetricValue(colName, num) {
       const c = String(colName || '').toLowerCase();
+      if (/(^|_)(ano|year|coorte)(_|$)/.test(c)) {
+        return String(Math.round(num));
+      }
+      if (/(pct|perc|percent|taxa|%|participa|share|adesao|adesão|proporc|razao|razão)/.test(c)) {
+        return num.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
+      }
       if (/(valor|receita|ticket|faturamento|adr|diaria|diária|gasto|preco|preço)/.test(c)) {
         return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-      }
-      if (/(taxa|percent|%|participa|share|adesao|adesão)/.test(c)) {
-        return num.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
       }
       if (Number.isInteger(num)) {
         return num.toLocaleString('pt-BR');
@@ -38,7 +41,7 @@
 
       cols.forEach(function(col) {
         const cLower = col.toLowerCase();
-        if (/(cpf|id$|numero_reserva|check_no|ano$|year)/.test(cLower)) {
+        if (/(cpf|id$|numero_reserva|check_no|(^|_)(ano|year|coorte)(_|$))/.test(cLower)) {
           textCols.push(col);
           return;
         }

@@ -417,6 +417,30 @@
       }
     }
 
+    function formatTableCell(colName, val) {
+      if (val === null || val === undefined || val === '') return '';
+      const cLower = String(colName || '').toLowerCase();
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        if (/(^|_)(ano|year|coorte)(_|$)|id$|numero_reserva|check_no/.test(cLower)) {
+          return String(Math.round(val));
+        }
+        if (!Number.isInteger(val)) {
+          return val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+      }
+      return String(val);
+    }
+
+    function formatSqlForDisplay(sql) {
+      if (!sql) return '';
+      const raw = String(sql).trim();
+      if (raw.indexOf('\n') !== -1) return raw;
+      return raw.replace(
+        /\s+(FROM|LEFT JOIN|RIGHT JOIN|INNER JOIN|CROSS JOIN|JOIN|WHERE|GROUP BY|HAVING|ORDER BY|LIMIT|UNION ALL|UNION)\b/gi,
+        '\n$1'
+      );
+    }
+
     function renderResponseCard(res, idx, originalQuestion) {
       if (originalQuestion && !res._question) {
         res._question = originalQuestion;
@@ -437,20 +461,23 @@
                 <button class="btn btn-primary" onclick="downloadCsv(${idx})">Baixar CSV</button>
               </div>
             </div>
-            ${res.sql ? `<pre id="sql-${idx}" class="sql-pre hidden">${escapeHtml(res.sql)}</pre>` : ''}
+            ${res.sql ? `<pre id="sql-${idx}" class="sql-pre hidden">${escapeHtml(formatSqlForDisplay(res.sql))}</pre>` : ''}
             <div class="table-scroll">
               <table>
                 <thead>
                   <tr>${res.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
                 </thead>
                 <tbody>
-                  ${res.rows.map(r => `<tr>${res.columns.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('')}
+                  ${res.rows.map(r => `<tr>${res.columns.map(c => `<td>${escapeHtml(formatTableCell(c, r[c]))}</td>`).join('')}</tr>`).join('')}
                 </tbody>
               </table>
             </div>
           </div>
         `;
       }
+      const statusBadgeHtml = res.sql
+        ? '<span style="color:var(--muted);">Validado em crm_opera</span>'
+        : '<span style="color:var(--warn);">Bloqueado / Fora de escopo</span>';
       return `
         <div class="bot-msg">
           <div class="bot-header">
@@ -458,7 +485,7 @@
               <span class="bot-avatar">G</span>
               <span>Gemini • Carmel CRM</span>
             </div>
-            <span style="color:var(--muted);">Validado em crm_opera</span>
+            ${statusBadgeHtml}
           </div>
           <p class="bot-summary">${escapeHtml(res.summary)}</p>
           ${chartHtml}

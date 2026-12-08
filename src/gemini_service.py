@@ -50,6 +50,26 @@ _SQL_COMMENT_OR_QUOTED_RE = re.compile(
     r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|--[^\r\n]*|/\*[\s\S]*?\*/",
 )
 
+_WRITE_INTENT_RE = re.compile(
+    r"\b("
+    r"apague|apagar|delete|deletar|exclua|excluir|remova|remover|"
+    r"atualize|atualizar|update|altere|alterar|modifique|modificar|"
+    r"insira|inserir|insert|limpe|limpar|limpeza|truncate|drop|"
+    r"create\s+temp|create\s+table|tabela\s+tempor[aá]ria"
+    r")\b",
+    re.IGNORECASE,
+)
+
+READONLY_DISCLAIMER = (
+    "Aviso: este assistente opera estritamente em modo somente leitura — "
+    "nenhuma alteração, limpeza ou exclusão foi executada no banco de dados. "
+)
+
+
+def has_write_intent(question: str) -> bool:
+    """Detecta se a pergunta menciona escrita/modificação/limpeza de dados para exigir aviso read-only."""
+    return bool(_WRITE_INTENT_RE.search(question or ""))
+
 
 def strip_sql_comments(sql: Optional[str]) -> Optional[str]:
     """Remove comentários SQL (`--` e `/* */`) fora de literais/identificadores entre aspas."""
@@ -341,17 +361,23 @@ class GeminiService:
             "Responda em português do Brasil, de forma objetiva e executiva (2 a 4 frases), "
             "destacando os principais números encontrados. "
             "Não invente dados que não estejam na amostra fornecida. "
-            "Se houver 0 registros, informe claramente que não foram encontrados dados para os filtros informados."
+            "Se houver 0 registros, informe claramente que não foram encontrados dados para os filtros informados. "
+            "IMPORTANTE 1: Nunca confunda 'Total de registros retornados' (número de linhas agrupadas, ex.: 4 resorts) "
+            "com o total de ocorrências/casos/reservas — quando houver colunas de contagem por grupo, some os valores ou cite por grupo. "
+            "IMPORTANTE 2: Esta ferramenta é SOMENTE LEITURA — jamais afirme que a base foi alterada, limpa, atualizada ou apagada."
         )
         user_prompt = (
             f"Pergunta original: {question}\n"
-            f"Total de registros retornados (limite máximo {max_rows}): {total_rows}\n"
+            f"Total de linhas retornadas na tabela (limite máximo {max_rows}): {total_rows}\n"
             f"Amostra anonimizada (sem CPF/e-mail/nome) em JSON:\n"
             f"{json.dumps(sanitized_sample, ensure_ascii=False, default=str)}"
         )
-        return await self._generate(
+        summary = await self._generate(
             system_instruction=system_prompt,
             user_prompt=user_prompt,
             json_mode=False,
             temperature=0.2,
         )
+        if has_write_intent(question) and "somente leitura" not in summary.lower():
+            return READONLY_DISCLAIMER + summary
+        return summary
