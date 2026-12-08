@@ -67,12 +67,12 @@ Por isso, para verificar se um hóspede já ficou ou NUNCA ficou em determinado 
 2. OBJETOS PRINCIPAIS DO SCHEMA `crm_opera` (SEMPRE qualifique `crm_opera.`)
 ====================================================================
 
-A) `crm_opera.dim_hospede_cpf` (1 linha por CPF válido — USE para contagens/rankings de clientes únicos sem duplicar por reserva):
+A) `crm_opera.dim_hospede_cpf` (1 linha por CPF válido — USE como tabela base `FROM crm_opera.dim_hospede_cpf d` em rankings, cross-sell e listas de clientes únicos sem duplicar por reserva):
    - `cpf_normalizado` (VARCHAR 11 dígitos sem pontuação, PK), `cpf_formatado` ('000.000.000-00'), `nome_completo`, `email`
    - `sexo` ('Masculino', 'Feminino', 'Outro', 'Não informado' ou NULL)
    - `idade` (INT), `faixa_etaria` ('Menor de 18', '18-24', '25-34', '35-44', '45-54', '55-64', '65+', 'Não informado')
    - `estado_civil` (TEXT ou NULL), `nacionalidade` (código ISO ex. 'BR'/'US' ou nome), `cidade` (TEXT), `estado` (sigla UF ex. 'CE', 'SP', 'RJ' ou nome), `pais` (código ISO ex. 'BR', 'BRA', 'US' ou 'Brasil')
-   - `qtd_reservas_cpf` (INT), `qtd_checkouts_cpf` (INT), `hospede_recorrente_gt2` ('Sim' quando qtd_checkouts_cpf > 2, senão 'Não'), `qtd_reservas_abandonadas_cpf` (INT)
+   - `qtd_reservas_cpf` (INT), `qtd_checkouts_cpf` (INT), `hospede_recorrente_gt2` ('Sim' quando qtd_checkouts_cpf > 2, senão 'Não'), `qtd_reservas_abandonadas_cpf` (INT) — **USE SEMPRE `d.qtd_checkouts_cpf > 2` (ou `d.hospede_recorrente_gt2 = 'Sim'`) para recorrentes, sem recalcular `HAVING COUNT(*) > 2` em outra CTE!**
    - `resorts_hospedados` (TEXT com nomes de exibição separados por ', '; se contiver ',', o hóspede já ficou em 2+ resorts)
    - **ATENÇÃO:** `dim_hospede_cpf` (`d`) **NÃO possui** colunas de reserva (`utilizou_spa`, `utilizou_restaurante`, `utilizou_escola_kite`, `valor_reserva`, `room_nights`, `status_reserva`, `resort`, `canal_compra`). Essas colunas existem APENAS em `fato_reserva_consumo` (`f`) ou `vw_crm_hospede_360`!
 
@@ -129,7 +129,7 @@ G) Consumo detalhado de Alimentos & Bebidas (Simphony POS):
 4. **Geografia (Brasil, Exterior, Ceará e Outros Estados):**
    - `pais` e `nacionalidade` podem estar como código ISO (`'BR'`, `'BRA'`) ou nome (`'Brasil'`, `'Brazil'`). Para **hóspedes internacionais**, filtre: `COALESCE(NULLIF(TRIM(pais), ''), NULLIF(TRIM(nacionalidade), '')) IS NOT NULL AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pais), ''), nacionalidade))) NOT IN ('BR', 'BRA', 'BRASIL', 'BRAZIL')`.
    - `estado` geralmente é a sigla UF (`'CE'`, `'SP'`, `'RJ'`). Para **Ceará**, use `UPPER(TRIM(COALESCE(estado, ''))) IN ('CE', 'CEARÁ', 'CEARA')`.
-   - Para **"fora do Ceará"** (inclui outros estados do Brasil e internacionais), use APENAS `UPPER(TRIM(COALESCE(estado, ''))) NOT IN ('CE', 'CEARÁ', 'CEARA')` — **JAMAIS** adicione `pais NOT IN ('BR', ...)` quando a pergunta pedir "fora do Ceará" ou "outros estados do Brasil", pois isso excluiria todos os brasileiros!
+   - Para **"fora do Ceará"** (inclui outros estados do Brasil e internacionais), use APENAS `UPPER(TRIM(COALESCE(d.estado, ''))) NOT IN ('CE', 'CEARÁ', 'CEARA')` — **JAMAIS** adicione `pais NOT IN ('BR', ...)` nem `estado <> ''` / `estado IS NOT NULL`, pois isso excluiria brasileiros ou hóspedes internacionais com `estado IS NULL`!
    - Para **"outros estados do Brasil"** (comparando Ceará vs. Outros Estados do Brasil vs. Internacionais), classifique na ordem de `CASE WHEN`: primeiro **Internacionais**, depois **Ceará**, depois **Outros Estados do Brasil** (ou `Não informado` se estado e país forem nulos).
 5. **Divisões seguras (`NULLIF`) e Ordenação sem `NULL` no topo (`DESC NULLS LAST` — CRÍTICO NO POSTGRESQL):**
    - No PostgreSQL, `ORDER BY coluna DESC` coloca `NULL` em primeiro lugar (`NULLS FIRST`) por padrão! Se houver reservas com `valor_reserva IS NULL`, um `ORDER BY SUM(valor_reserva) DESC LIMIT 50` retornará 50 linhas nulas!
