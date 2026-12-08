@@ -1,0 +1,416 @@
+<script>
+    const PROMPT_GROUPS = {
+      marketing: [
+        {
+          title: 'Cross-sell para o Taíba',
+          sub: 'Recorrentes de Charme/Cumbuco que nunca foram ao Taíba',
+          prompt: 'Liste hóspedes recorrentes (>2 check-outs) que já ficaram no Charme ou Cumbuco, mas nunca se hospedaram no Taíba, com e-mail e total de check-outs'
+        },
+        {
+          title: 'Cross-sell Magna → Praia',
+          sub: 'Hóspedes do Magna que nunca foram aos resorts de praia',
+          prompt: 'Liste hóspedes com 2 ou mais check-outs no MAGNA que nunca se hospedaram em CUMBUCO, CHARME ou TAIBA, com e-mail e cidade'
+        },
+        {
+          title: 'Hóspedes Multi-Resort',
+          sub: 'Embaixadores que já ficaram em 2+ unidades',
+          prompt: 'Quais hóspedes já se hospedaram em 2 ou mais resorts diferentes da rede Carmel? Liste nome, e-mail, resorts hospedados e total de check-outs'
+        },
+        {
+          title: 'Ciclo Completo da Rede',
+          sub: 'Clientes que já passaram por 3 ou 4 unidades',
+          prompt: 'Quais hóspedes já se hospedaram em 3 ou mais resorts diferentes da rede Carmel? Liste nome, e-mail, resorts e total de check-outs'
+        },
+        {
+          title: 'Reativação VIPs Inativos (>12m)',
+          sub: 'Recorrentes sem check-out há mais de 1 ano',
+          prompt: 'Quais hóspedes recorrentes (>2 check-outs) não fazem check-out há mais de 12 meses? Liste nome, e-mail, último check-out e destinos'
+        },
+        {
+          title: 'Alerta de Churn (6 a 12 meses)',
+          sub: 'Recorrentes esfriando antes de completar 1 ano',
+          prompt: 'Quais hóspedes recorrentes (>2 check-outs) tiveram o último check-out entre 6 e 12 meses atrás? Liste nome, e-mail, último check-out e destinos'
+        },
+        {
+          title: 'A 1 Estadia de Virar VIP',
+          sub: 'Hóspedes com exatamente 2 check-outs na rede',
+          prompt: 'Liste hóspedes com exatamente 2 check-outs na rede Carmel (a 1 estadia de virar recorrente >2), com nome, e-mail e resorts hospedados'
+        },
+        {
+          title: '1ª Estadia de Alto Ticket',
+          sub: 'Novos clientes (1 check-out) acima de R$ 10 mil',
+          prompt: 'Liste hóspedes com apenas 1 check-out cuja reserva teve valor superior a 10000 reais, com nome, e-mail, resort e data de check-out'
+        },
+        {
+          title: 'Recuperação de Cancelamentos',
+          sub: 'Reservas canceladas nos últimos 90 dias',
+          prompt: 'Liste os hóspedes com reservas canceladas nos últimos 90 dias, com nome, e-mail, resort, data de check-in prevista e valor da reserva'
+        },
+        {
+          title: 'Múltiplas Reservas Abandonadas',
+          sub: 'Hóspedes com 2+ cancelamentos/abandonos',
+          prompt: 'Quais hóspedes possuem 2 ou mais reservas abandonadas ou canceladas na base? Liste nome, e-mail, qtd_reservas_abandonadas_cpf e qtd_checkouts_cpf'
+        },
+        {
+          title: 'Top 15 Cidades/Estados (Ads)',
+          sub: 'Praças de origem para mídia paga por resort',
+          prompt: 'Qual o Top 15 cidades e estados de origem dos hóspedes por resort com quantidade de hóspedes únicos e receita total?'
+        },
+        {
+          title: 'Hóspedes Internacionais',
+          sub: 'Distribuição por nacionalidade/país fora do Brasil',
+          prompt: 'Quantos hóspedes internacionais (país ou nacionalidade diferente de Brasil) se hospedaram em cada resort, agrupados por país/nacionalidade?'
+        },
+        {
+          title: 'Ceará vs. Outros Estados',
+          sub: 'Peso do turismo regional vs. nacional por unidade',
+          prompt: 'Compare quantidade de reservas e receita de hóspedes do estado do Ceará versus outros estados do Brasil em cada resort'
+        },
+        {
+          title: 'Perfil Solo, Casal, Grupo & Família',
+          sub: 'Segmentação por composição de adultos/crianças',
+          prompt: 'Classifique as reservas efetivas em Solo (1 adulto e 0 crianças), Casal (2 adultos e 0 crianças), Grupo Adulto (3+ adultos e 0 crianças) e Família (com crianças), mostrando quantidade de reservas e ticket médio por resort'
+        },
+        {
+          title: 'Fidelização por Canal de Compra',
+          sub: 'Qual canal traz mais hóspedes recorrentes (>2)',
+          prompt: 'Compare por canal_compra a quantidade de reservas efetivas e o percentual de reservas feitas por hóspedes recorrentes (hospede_recorrente_gt2 = Sim)'
+        },
+        {
+          title: 'Família vs. Casal / Adultos',
+          sub: 'Reservas com crianças vs. somente adultos',
+          prompt: 'Compare quantidade de reservas, permanência média (room nights) e ticket médio de viagens com crianças versus somente adultos por resort'
+        },
+        {
+          title: 'Famílias Numerosas (2+ Crianças)',
+          sub: 'Lista para campanha de férias escolares',
+          prompt: 'Liste hóspedes que viajaram com 2 ou mais crianças nos últimos 12 meses, com nome, e-mail, resort, qtd_criancas e data_checkin'
+        },
+        {
+          title: 'Público Kitesurf (Cumbuco)',
+          sub: 'Recorrentes que usaram a Escola de Kite',
+          prompt: 'Liste os hóspedes recorrentes (>2 check-outs) que utilizaram a Escola de Kite em Cumbuco, com e-mail, check-outs e último check-in'
+        },
+        {
+          title: 'Amantes de SPA Caudalie',
+          sub: 'Recorrentes com SPA no Charme ou Taíba (12m)',
+          prompt: 'Liste os hóspedes recorrentes que utilizaram SPA no Charme ou Taíba nos últimos 12 meses, com e-mail e valor total das reservas'
+        },
+        {
+          title: 'Qualidade de Cadastro (E-mail)',
+          sub: '% de hóspedes com e-mail válido por resort',
+          prompt: 'Qual o percentual de reservas cujo hóspede possui e-mail preenchido versus vazio em cada resort?'
+        },
+        {
+          title: 'Aniversário de 1ª Estadia',
+          sub: 'Clientes cuja 1ª estadia foi neste mês em anos anteriores',
+          prompt: 'Liste hóspedes cuja primeira estadia (primeira_estadia_checkin) ocorreu no mês atual em anos anteriores, com nome, e-mail e qtd_checkouts_cpf'
+        },
+        {
+          title: 'Conversão OTA → Canal Direto',
+          sub: 'Hóspedes que compraram em OTA e depois direto',
+          prompt: 'Quantos hóspedes distintos já compraram em mais de um canal_compra diferente na rede Carmel? Liste exemplos com nome, e-mail e quantidade de canais'
+        },
+        {
+          title: 'Fiéis a um Único Resort',
+          sub: '3+ check-outs sempre na mesma unidade',
+          prompt: 'Liste hóspedes com 3 ou mais check-outs que sempre se hospedaram em apenas 1 resort (sem vírgula em resorts_hospedados), com e-mail e unidade'
+        },
+        {
+          title: 'Convite Jantar Harmonizado',
+          sub: 'Recorrentes consumidores de vinhos e espumantes',
+          prompt: 'Quais hóspedes recorrentes mais consomem vinhos ou espumantes no Simphony? Liste nome, e-mail, resort, item e valor total consumido'
+        }
+      ],
+      comercial: [
+        {
+          title: 'Receita & Diária Média (ADR)',
+          sub: 'Receita, room nights e ADR por resort (12m)',
+          prompt: 'Compare receita total, quantidade de reservas, room nights, ticket médio e diária média (valor_reserva dividido por room_nights) por resort nos últimos 12 meses'
+        },
+        {
+          title: 'Venda Direta vs. OTAs (90d)',
+          sub: 'Receita, room nights e participação por canal',
+          prompt: 'Compare receita total, reservas, room nights e ticket médio por canal de compra nos últimos 90 dias'
+        },
+        {
+          title: 'Sazonalidade Mensal da Rede',
+          sub: 'Evolução de reservas, diárias e receita (12m)',
+          prompt: 'Mostre a evolução mensal de reservas efetivas, room nights e receita total da rede Carmel nos últimos 12 meses ordenados por mês'
+        },
+        {
+          title: 'Comparativo YoY por Resort',
+          sub: 'Receita e reservas deste ano vs. ano anterior',
+          prompt: 'Compare quantidade de reservas efetivas, room nights e receita total por resort e ano de check-in entre o ano atual e o ano anterior'
+        },
+        {
+          title: 'Lead Time & Permanência (LOS)',
+          sub: 'Antecedência de compra e noites por canal',
+          prompt: 'Qual a antecedência média de compra em dias e a permanência média (room nights) por resort e canal de compra?'
+        },
+        {
+          title: 'Reservas Last Minute (<=7 dias)',
+          sub: 'Volume, ADR e share de compras de última hora',
+          prompt: 'Compare por resort o volume de reservas, receita e diária média de compras Last Minute (antecedencia_compra_dias <= 7) versus demais reservas nos últimos 12 meses'
+        },
+        {
+          title: 'Reservas Early Bird (>=60 dias)',
+          sub: 'Desempenho e ADR de compras antecipadas',
+          prompt: 'Compare por resort a receita, room nights e diária média das compras antecipadas (antecedencia_compra_dias >= 60) versus compras abaixo de 60 dias'
+        },
+        {
+          title: 'Top 10 Tarifas por Receita',
+          sub: 'Tarifas líderes em faturamento neste ano',
+          prompt: 'Quais as 10 tarifas utilizadas que mais geraram receita neste ano, com quantidade de reservas, room nights e ticket médio?'
+        },
+        {
+          title: 'Tarifas com Maior ADR',
+          sub: 'Ranking de tarifas por diária média (mín. 10 res.)',
+          prompt: 'Quais tarifas utilizadas (com pelo menos 10 reservas efetivas) apresentam a maior diária média (valor_reserva / room_nights) por resort?'
+        },
+        {
+          title: 'Taxa de Cancelamento por Canal',
+          sub: '% de canceladas/no-show por canal e resort (6m)',
+          prompt: 'Qual o percentual de reservas canceladas ou no-show por canal de compra e por resort nos últimos 6 meses?'
+        },
+        {
+          title: 'Antecedência de Cancelamentos',
+          sub: 'Lead time médio de canceladas vs. efetivas',
+          prompt: 'Compare a antecedência média de compra (antecedencia_compra_dias) entre reservas canceladas versus reservas efetivas em cada resort'
+        },
+        {
+          title: 'Receita Perdida (Cancelamentos)',
+          sub: 'Valor potencial perdido por resort nos últimos 90d',
+          prompt: 'Qual o valor total e quantidade de room nights perdidos em reservas canceladas ou no-show por resort nos últimos 90 dias?'
+        },
+        {
+          title: 'Estadias Long Stay (>=5 noites)',
+          sub: 'Volume, receita e canais de longas permanências',
+          prompt: 'Analise reservas com 5 ou mais room nights por resort e canal de compra: quantidade, receita total e ticket médio nos últimos 12 meses'
+        },
+        {
+          title: 'Estadias Curtas (1 a 2 noites)',
+          sub: 'Perfil e receita de estadias rápidas / fim de semana',
+          prompt: 'Qual a participação de estadias curtas (room_nights <= 2) em quantidade de reservas e receita por resort nos últimos 12 meses?'
+        },
+        {
+          title: 'Dia da Semana de Mais Vendas',
+          sub: 'Em qual dia da semana os hóspedes mais compram',
+          prompt: 'Mostre a quantidade de reservas e receita total agrupadas por dia da semana da data_compra nos últimos 12 meses'
+        },
+        {
+          title: 'Picos de Check-in na Semana',
+          sub: 'Dias da semana com maior volume de chegadas',
+          prompt: 'Qual a distribuição de reservas efetivas por dia da semana da data_checkin em cada resort nos últimos 12 meses?'
+        },
+        {
+          title: 'Peso dos Recorrentes na Receita',
+          sub: '% da receita vinda de clientes >2 check-outs',
+          prompt: 'Compare a receita total, quantidade de reservas e ticket médio de hóspedes recorrentes (hospede_recorrente_gt2 = Sim) versus não recorrentes por resort'
+        },
+        {
+          title: 'Ticket Médio por Estado',
+          sub: 'Quais estados de origem têm maior gasto médio',
+          prompt: 'Quais os 15 estados brasileiros com maior ticket médio e maior receita total em reservas efetivas na rede Carmel?'
+        },
+        {
+          title: 'ADR por Composição do Quarto',
+          sub: 'Ticket e diária média: Solo, Casal, Família, Grupo',
+          prompt: 'Compare quantidade de reservas, ticket médio e diária média (ADR) por composição (Solo, Casal, Grupo Adulto e Família com crianças) nos últimos 12 meses'
+        },
+        {
+          title: 'Impacto do Upsell no Ticket',
+          sub: 'Ticket e noites com vs. sem SPA/Experiências',
+          prompt: 'Qual a diferença de ticket médio e permanência média (room nights) entre reservas que utilizaram SPA ou Experiências Adicionais versus as que não utilizaram?'
+        },
+        {
+          title: 'Top 20 Clientes VIP (LTV)',
+          sub: 'Maior faturamento acumulado na rede Carmel',
+          prompt: 'Quais os 20 hóspedes com maior valor acumulado em reservas efetivas na rede Carmel? Liste nome, e-mail, check-outs, resorts e valor total'
+        },
+        {
+          title: 'Top 50 Clientes & Share (Pareto)',
+          sub: 'Os 50 maiores CPFs e % sobre a receita da rede',
+          prompt: 'Liste os 50 hóspedes (com CPF válido e valor_reserva > 0) de maior faturamento acumulado em reservas efetivas na rede Carmel, mostrando nome, e-mail, check-outs, faturamento do hóspede e percentual sobre a receita efetiva total da rede'
+        },
+        {
+          title: 'Ocupação Média por Reserva',
+          sub: 'Média de adultos e crianças por apartamento/resort',
+          prompt: 'Qual a média de adultos (qtd_adultos), média de crianças (qtd_criancas) e média de pessoas por reserva efetiva em cada resort?'
+        },
+        {
+          title: 'Carteira Futura (On-The-Books)',
+          sub: 'Reservas futuras confirmadas por mês e resort',
+          prompt: 'Mostre a carteira futura (reservas efetivas com data_checkin >= CURRENT_DATE) agrupada por mês de check-in e resort, com reservas, room nights e receita prevista'
+        }
+      ],
+      experiencias: [
+        {
+          title: 'Top 15 Itens A&B da Rede',
+          sub: 'Campeões de faturamento somando os 4 resorts',
+          prompt: 'Quais os 15 itens de A&B do Simphony com maior faturamento somando toda a rede Carmel, com quantidade consumida e total de comandas?'
+        },
+        {
+          title: 'Engenharia de Cardápio (Top 5)',
+          sub: '5 itens mais pedidos em quantidade por resort',
+          prompt: 'Mostre os 5 itens de A&B do Simphony mais consumidos em quantidade em cada resort (MAGNA, CUMBUCO, CHARME, TAIBA e ICARAIZI)'
+        },
+        {
+          title: 'Top 10 Bebidas, Vinhos & Drinks',
+          sub: 'Rótulos líderes em volume e receita',
+          prompt: 'Quais os 10 itens de vinhos, espumantes, cervejas, drinks ou agua mais consumidos no Simphony, com quantidade e valor total por resort?'
+        },
+        {
+          title: 'Top 15 Pratos & Alimentos',
+          sub: 'Alimentos líderes excluindo água, cerveja e refri',
+          prompt: 'Quais os 15 itens mais faturados no Simphony excluindo itens que contenham AGUA, COCA, CERVEJA, HEINEK, CORONA ou SUCO no nome?'
+        },
+        {
+          title: 'Heavy Users de Restaurante & Bar',
+          sub: 'Top 20 hóspedes por gasto total no Simphony',
+          prompt: 'Quais os 20 hóspedes com maior valor total consumido no Simphony, com nome, e-mail, resort, quantidade de comandas e valor total?'
+        },
+        {
+          title: 'Gasto Médio por Comanda (A&B)',
+          sub: 'Faturamento, comandas e ticket médio por resort',
+          prompt: 'Qual o valor total consumido, total de comandas e gasto médio por comanda no Simphony em cada resort?'
+        },
+        {
+          title: 'Frequência de Comandas/Hóspede',
+          sub: 'Média de comandas por cliente em cada unidade',
+          prompt: 'Qual a média de comandas (qtd_comandas) e valor médio consumido por hóspede único no Simphony em cada resort?'
+        },
+        {
+          title: 'Sazonalidade de Consumo A&B',
+          sub: 'Evolução mensal do faturamento Simphony (12m)',
+          prompt: 'Mostre a evolução mensal de itens vendidos e valor total consumido em fato_consumo_simphony_itens nos últimos 12 meses por resort'
+        },
+        {
+          title: 'Itens de Maior Ticket Unitário',
+          sub: 'Pratos/garrafas mais caros vendidos (mín. 5 un.)',
+          prompt: 'Quais os 15 itens do Simphony (com pelo menos 5 unidades vendidas) com maior preço médio unitário (valor_total_consumido / qtd_total_consumida)?'
+        },
+        {
+          title: 'Favoritos de A&B dos Recorrentes',
+          sub: 'Boas-vindas personalizadas p/ VIPs (>2 check-outs)',
+          prompt: 'Quais os itens mais consumidos no Simphony pelos hóspedes recorrentes (>2 check-outs) por resort, com quantidade e valor total?'
+        },
+        {
+          title: 'Consumo A&B por Estado de Origem',
+          sub: 'Top 10 estados que mais gastam no Simphony',
+          prompt: 'Quais os 10 estados de origem dos hóspedes com maior valor total consumido e maior gasto médio no Simphony?'
+        },
+        {
+          title: 'A&B: Famílias vs. Casais',
+          sub: 'Diferença de consumo no Simphony com/sem crianças',
+          prompt: 'Compare o gasto médio em restaurante/Simphony entre hóspedes que viajaram com crianças versus somente adultos'
+        },
+        {
+          title: 'Adesão Geral a Experiências',
+          sub: 'Taxa % de SPA, Restaurante, Kite e Gastronomia',
+          prompt: 'Compare por resort a taxa percentual de reservas que utilizaram SPA, Restaurante, Escola de Kite, Experiências Gastronômicas e Experiências Adicionais'
+        },
+        {
+          title: 'Experiências Adicionais Líderes',
+          sub: 'Buggy, Lua de Mel, Jantar Romântico, Piquenique',
+          prompt: 'Quais as experiências adicionais contratadas (experiencias_adicionais_contratadas) mais frequentes em cada resort com quantidade de reservas?'
+        },
+        {
+          title: 'Perfil de Quem Usa SPA Caudalie',
+          sub: 'Origem, canal, noites e ticket dos clientes de SPA',
+          prompt: 'Qual o perfil (top estados de origem, canal de compra, permanência média e ticket médio) dos hóspedes que mais utilizaram o SPA por resort?'
+        },
+        {
+          title: 'Sazonalidade do SPA por Mês',
+          sub: 'Meses com maior taxa de adesão ao SPA',
+          prompt: 'Mostre a evolução mensal da quantidade e percentual de reservas que utilizaram SPA nos últimos 12 meses por resort'
+        },
+        {
+          title: 'Combo SPA + Gastronomia / Exp.',
+          sub: 'Reservas com múltiplas experiências e ticket',
+          prompt: 'Quantas reservas utilizaram simultaneamente SPA e Experiências Gastronômicas ou Adicionais por resort, e qual o ticket médio dessas estadias?'
+        },
+        {
+          title: 'Perfil do Aluno de Kitesurf',
+          sub: 'Origem, cidade, noites e ticket de quem faz Kite',
+          prompt: 'Qual o perfil (estado de origem, cidade, permanência média e ticket médio) dos hóspedes que utilizaram a Escola de Kite?'
+        },
+        {
+          title: 'Experiências Gastronômicas',
+          sub: 'Adesão e ticket de jantares e degustações',
+          prompt: 'Compare quantidade de reservas, percentual de adesão e ticket médio das reservas com utilizou_exp_gastronomicas = Sim por resort'
+        },
+        {
+          title: 'Gap de Upsell (Sem Experiências)',
+          sub: '% de check-outs sem SPA nem Exp. Adicionais',
+          prompt: 'Qual o percentual de reservas efetivas que NÃO utilizaram SPA nem Experiências Adicionais em cada resort?'
+        },
+        {
+          title: 'Permanência vs. Uso de SPA',
+          sub: 'Estadias longas (>=4 noites) usam mais SPA?',
+          prompt: 'Compare a taxa percentual de utilização de SPA entre estadias curtas (1-3 noites) versus estadias longas (4 ou mais noites) por resort'
+        },
+        {
+          title: 'Canal de Compra vs. Consumo',
+          sub: 'Venda Direta consome mais SPA/Exp. que OTA?',
+          prompt: 'Compare a taxa de utilização de SPA, Restaurante e Experiências Adicionais por canal de compra na rede Carmel'
+        },
+        {
+          title: 'Recorrentes que Nunca Usaram SPA',
+          sub: 'Oportunidade de voucher cortesia de descoberta',
+          prompt: 'Liste hóspedes recorrentes (>2 check-outs) que nunca utilizaram o SPA em nenhuma reserva, com nome, e-mail, check-outs e resorts hospedados'
+        },
+        {
+          title: 'Exploradores Gastronômicos',
+          sub: 'Top 15 hóspedes por variedade de itens no Simphony',
+          prompt: 'Quais os 15 hóspedes que consumiram a maior variedade de itens distintos (COUNT DISTINCT item_nome) no Simphony, com nome, e-mail, resort e valor total?'
+        }
+      ]
+    };
+
+    function renderPromptChips() {
+      const container = document.getElementById('chipsContainer');
+      const searchInput = document.getElementById('chipsSearch');
+      const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      const items = PROMPT_GROUPS[activePromptTab] || [];
+      const filtered = items
+        .map(function(item, idx) { return { item: item, idx: idx }; })
+        .filter(function(entry) {
+          if (!query) return true;
+          const haystack = (entry.item.title + ' ' + entry.item.sub + ' ' + entry.item.prompt).toLowerCase();
+          return haystack.indexOf(query) !== -1;
+        });
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 2px;">Nenhuma sugestão encontrada para "' + escapeHtml(query) + '".</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(function(entry) {
+        return `<button class="chip" onclick="sendGroupPreset('${activePromptTab}', ${entry.idx})"><strong>${escapeHtml(entry.item.title)}</strong><span>${escapeHtml(entry.item.sub)}</span></button>`;
+      }).join('');
+    }
+
+    function switchPromptTab(tabKey) {
+      activePromptTab = tabKey;
+      document.getElementById('tab-marketing').classList.toggle('active', tabKey === 'marketing');
+      document.getElementById('tab-comercial').classList.toggle('active', tabKey === 'comercial');
+      document.getElementById('tab-experiencias').classList.toggle('active', tabKey === 'experiencias');
+      if (chipsCollapsed) {
+        toggleChipsGrid();
+      }
+      renderPromptChips();
+    }
+
+    function toggleChipsGrid() {
+      chipsCollapsed = !chipsCollapsed;
+      document.getElementById('chipsContainer').classList.toggle('hidden', chipsCollapsed);
+      document.getElementById('toggleChipsBtn').textContent = chipsCollapsed ? 'Mostrar sugestões' : 'Ocultar sugestões';
+    }
+
+    function sendGroupPreset(group, index) {
+      const item = (PROMPT_GROUPS[group] || [])[index];
+      if (!item) return;
+      sendPreset(item.prompt);
+    }
+</script>

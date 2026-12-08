@@ -1,0 +1,333 @@
+<script>
+    // ---------------- Painel Admin ----------------
+    function showAdminFeedback(msg, isError) {
+      const el = document.getElementById('adminFeedback');
+      if (!el) return;
+      if (!msg) {
+        el.classList.add('hidden');
+        return;
+      }
+      el.textContent = msg;
+      el.className = 'admin-feedback ' + (isError ? 'err' : 'ok');
+    }
+
+    function openAdminModal() {
+      if (!currentUser || !currentUser.is_admin) return;
+      showAdminFeedback('', false);
+      document.getElementById('adminModal').classList.remove('hidden');
+      switchAdminTab('users');
+      loadAdminUsers();
+    }
+
+    function closeAdminModal() {
+      document.getElementById('adminModal').classList.add('hidden');
+    }
+
+    function closeAdminModalOnBackdrop(evt) {
+      if (evt.target && evt.target.id === 'adminModal') {
+        closeAdminModal();
+      }
+    }
+
+    function switchAdminTab(tab) {
+      document.getElementById('admin-tab-users').classList.toggle('active', tab === 'users');
+      document.getElementById('admin-tab-audit').classList.toggle('active', tab === 'audit');
+      document.getElementById('adminUsersPane').classList.toggle('hidden', tab !== 'users');
+      document.getElementById('adminAuditPane').classList.toggle('hidden', tab !== 'audit');
+      if (tab === 'audit') {
+        loadAdminAudit();
+      }
+    }
+
+    function resetAdminForm() {
+      document.getElementById('adminFormTitle').textContent = 'Adicionar ou Editar Usuário';
+      document.getElementById('admEmail').value = '';
+      document.getElementById('admEmail').readOnly = false;
+      document.getElementById('admNome').value = '';
+      document.getElementById('admArea').value = 'Marketing';
+      document.getElementById('admAtivo').checked = true;
+      document.getElementById('admPii').checked = false;
+      document.getElementById('admIsAdmin').checked = false;
+      document.querySelectorAll('.adm-resort-chk').forEach(function(chk) { chk.checked = true; });
+    }
+
+    function editAdminUser(email) {
+      const u = adminUsersCache.find(function(x) { return x.email === email; });
+      if (!u) return;
+      document.getElementById('adminFormTitle').textContent = 'Editando: ' + u.email;
+      document.getElementById('admEmail').value = u.email;
+      document.getElementById('admEmail').readOnly = true;
+      document.getElementById('admNome').value = u.nome_exibicao || '';
+      const areaSel = document.getElementById('admArea');
+      if (!Array.from(areaSel.options).some(function(o) { return o.value === (u.area || ''); })) {
+        const opt = document.createElement('option');
+        opt.value = u.area || 'Workspace';
+        opt.textContent = u.area || 'Workspace';
+        areaSel.appendChild(opt);
+      }
+      areaSel.value = u.area || 'Workspace';
+      document.getElementById('admAtivo').checked = Boolean(u.ativo);
+      document.getElementById('admPii').checked = Boolean(u.pode_ver_pii);
+      document.getElementById('admIsAdmin').checked = Boolean(u.is_admin);
+      const allowed = Array.isArray(u.allowed_resorts) && u.allowed_resorts.length > 0 ? u.allowed_resorts : ALL_RESORTS;
+      document.querySelectorAll('.adm-resort-chk').forEach(function(chk) {
+        chk.checked = allowed.indexOf(chk.value) !== -1;
+      });
+      showAdminFeedback('', false);
+    }
+
+    function loadAdminUsers() {
+      const tbody = document.getElementById('admUsersTbody');
+      tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);">Carregando usuários...</td></tr>';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          adminUsersCache = (res && res.users) ? res.users : [];
+          document.getElementById('admUsersCount').textContent =
+            adminUsersCache.length + (adminUsersCache.length === 1 ? ' usuário cadastrado' : ' usuários cadastrados');
+          renderAdminUsersTable();
+        })
+        .withFailureHandler(function(err) {
+          tbody.innerHTML = '<tr><td colspan="8" style="color:#fca5a5;">' + escapeHtml(err.message || String(err)) + '</td></tr>';
+        })
+        .adminListUsers();
+    }
+
+    function renderAdminUsersTable() {
+      const tbody = document.getElementById('admUsersTbody');
+      if (adminUsersCache.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);">Nenhum usuário cadastrado.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = adminUsersCache.map(function(u) {
+        const isSelf = currentUser && u.email === currentUser.email;
+        const resortsLabel = (!u.allowed_resorts || u.allowed_resorts.length >= ALL_RESORTS.length)
+          ? 'Todas (' + ALL_RESORTS.length + ')'
+          : u.allowed_resorts.join(', ');
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:600;color:var(--fg);">${escapeHtml(u.nome_exibicao || u.email.split('@')[0])}</div>
+              <div style="font-size:11px;color:var(--muted);">${escapeHtml(u.email)}</div>
+            </td>
+            <td>${escapeHtml(u.area || 'Workspace')}</td>
+            <td>${u.ativo ? '<span class="tag-ok">Ativo</span>' : '<span class="tag-off">Inativo</span>'}</td>
+            <td>${u.pode_ver_pii ? '<span class="tag-ok">Liberado</span>' : '<span class="tag-warn">Sem PII</span>'}</td>
+            <td>${u.is_admin ? '<span class="tag-admin">Admin</span>' : '<span style="color:var(--muted);">Padrão</span>'}</td>
+            <td>${escapeHtml(resortsLabel)}</td>
+            <td>${u.total_consultas || 0}</td>
+            <td>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn" onclick="editAdminUser('${escapeHtml(u.email)}')">Editar</button>
+                ${isSelf ? '' : `<button type="button" class="btn" style="color:#fca5a5;" onclick="confirmDeleteAdminUser('${escapeHtml(u.email)}')">Remover</button>`}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function handleAdminSaveUser(evt) {
+      evt.preventDefault();
+      const btn = document.getElementById('admSaveBtn');
+      const resorts = [];
+      document.querySelectorAll('.adm-resort-chk:checked').forEach(function(chk) {
+        resorts.push(chk.value);
+      });
+      if (resorts.length === 0) {
+        showAdminFeedback('Selecione pelo menos 1 base permitida.', true);
+        return;
+      }
+
+      const payload = {
+        email: document.getElementById('admEmail').value.trim().toLowerCase(),
+        nome_exibicao: document.getElementById('admNome').value.trim(),
+        area: document.getElementById('admArea').value,
+        ativo: document.getElementById('admAtivo').checked,
+        pode_ver_pii: document.getElementById('admPii').checked,
+        is_admin: document.getElementById('admIsAdmin').checked,
+        allowed_resorts: resorts
+      };
+
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+      showAdminFeedback('', false);
+
+      google.script.run
+        .withSuccessHandler(function(saved) {
+          btn.disabled = false;
+          btn.textContent = 'Salvar usuário';
+          showAdminFeedback('Permissões salvas com sucesso para ' + saved.email + '.', false);
+          resetAdminForm();
+          loadAdminUsers();
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false;
+          btn.textContent = 'Salvar usuário';
+          showAdminFeedback(err.message || String(err), true);
+        })
+        .adminSaveUser(payload);
+    }
+
+    function confirmDeleteAdminUser(email) {
+      if (!confirm('Deseja remover o acesso de ' + email + '?')) return;
+      showAdminFeedback('', false);
+      google.script.run
+        .withSuccessHandler(function() {
+          showAdminFeedback('Usuário ' + email + ' removido.', false);
+          loadAdminUsers();
+        })
+        .withFailureHandler(function(err) {
+          showAdminFeedback(err.message || String(err), true);
+        })
+        .adminDeleteUser(email);
+    }
+
+    let adminAuditCache = [];
+
+    function openEmptySqlTester() {
+      document.getElementById('adminSqlTester').classList.remove('hidden');
+      document.getElementById('adminSqlTesterMeta').textContent = 'Teste livre em modo somente-leitura (crm_opera, timeout 8s)';
+      document.getElementById('adminSqlResult').innerHTML = '';
+      document.getElementById('adminSqlEditor').focus();
+    }
+
+    function closeAdminSqlTester() {
+      document.getElementById('adminSqlTester').classList.add('hidden');
+    }
+
+    function inspectAuditSql(auditId) {
+      const it = adminAuditCache.find(function(x) { return x.id === auditId; });
+      if (!it) return;
+      document.getElementById('adminSqlTester').classList.remove('hidden');
+      document.getElementById('adminSqlTesterMeta').textContent =
+        'Audit #' + it.id + ' • ' + it.email_usuario + ' • ' + formatHistoryDate(it.criado_em) + ' • Status: ' + it.status;
+      document.getElementById('adminSqlEditor').value = it.sql_gerado || '';
+      const errHtml = it.mensagem_erro
+        ? `<div class="error-box" style="font-size:12px;"><strong>Erro registrado:</strong> ${escapeHtml(it.mensagem_erro)}</div>`
+        : '';
+      document.getElementById('adminSqlResult').innerHTML = errHtml;
+      document.getElementById('adminSqlTester').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function replayAuditQuestionInChat(auditId) {
+      const it = adminAuditCache.find(function(x) { return x.id === auditId; });
+      if (!it || !it.pergunta) return;
+      closeAdminModal();
+      submitQuestion(it.pergunta);
+    }
+
+    function runAdminSqlTest() {
+      const sqlText = (document.getElementById('adminSqlEditor').value || '').trim();
+      const resultEl = document.getElementById('adminSqlResult');
+      const btn = document.getElementById('adminRunSqlBtn');
+      if (!sqlText) {
+        resultEl.innerHTML = '<div class="error-box" style="font-size:12px;">Informe um comando SELECT para testar.</div>';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Executando...';
+      resultEl.innerHTML = '<div style="font-size:12px;color:var(--muted);">Validando no SQL Guard e executando em crm_opera (copilot_ro)...</div>';
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          btn.disabled = false;
+          btn.textContent = '▶ Executar SQL';
+          if (!res.ok) {
+            resultEl.innerHTML = `<div class="error-box" style="font-size:12px;white-space:pre-wrap;">${escapeHtml(res.error_detail || 'Erro desconhecido')}</div>`;
+            return;
+          }
+          const previewRows = (res.rows || []).slice(0, 25);
+          const extraNote = res.row_count > 25 ? ' (exibindo 25 de ' + res.row_count + ')' : '';
+          resultEl.innerHTML = `
+            <div class="table-box">
+              <div class="table-bar">
+                <span style="color:#86efac;">SQL OK • ${res.row_count} linha(s)${extraNote} • ${res.latency_ms} ms</span>
+              </div>
+              <div class="table-scroll" style="max-height:240px;overflow-y:auto;">
+                <table>
+                  <thead><tr>${res.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+                  <tbody>
+                    ${previewRows.length === 0
+                      ? `<tr><td colspan="${Math.max(1, res.columns.length)}" style="color:var(--muted);">0 linhas retornadas.</td></tr>`
+                      : previewRows.map(r => `<tr>${res.columns.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false;
+          btn.textContent = '▶ Executar SQL';
+          resultEl.innerHTML = `<div class="error-box" style="font-size:12px;">${escapeHtml(err.message || String(err))}</div>`;
+        })
+        .adminTestSql(sqlText);
+    }
+
+    function loadAdminAudit() {
+      const tbody = document.getElementById('admAuditTbody');
+      const emailFilter = (document.getElementById('admAuditEmailFilter')?.value || '').trim();
+      const statusFilter = document.getElementById('admAuditStatusFilter')?.value || 'ALL';
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">Carregando auditoria...</td></tr>';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          adminAuditCache = (res && res.items) ? res.items : [];
+          if (adminAuditCache.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">Nenhum registro encontrado para os filtros.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = adminAuditCache.map(function(it) {
+            const stClass = it.status === 'OK' ? 'tag-ok' : (it.status === 'FORBIDDEN' || it.status === 'BLOCKED_SQL' ? 'tag-off' : 'tag-warn');
+            const errSnippet = it.mensagem_erro
+              ? `<div style="font-size:11px;color:#fca5a5;margin-top:4px;white-space:normal;">Erro: ${escapeHtml(it.mensagem_erro.slice(0, 180))}</div>`
+              : '';
+            return `
+              <tr>
+                <td>${escapeHtml(formatHistoryDate(it.criado_em))}</td>
+                <td>${escapeHtml(it.email_usuario)}</td>
+                <td><span class="${stClass}">${escapeHtml(it.status)}</span></td>
+                <td>${it.qtd_linhas} reg. • ${it.latencia_ms} ms</td>
+                <td style="white-space:normal;min-width:250px;max-width:390px;">
+                  <div>${escapeHtml(it.pergunta)}</div>
+                  ${errSnippet}
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${it.sql_gerado ? `<button type="button" class="btn" onclick="inspectAuditSql(${it.id})">Ver / Testar SQL</button>` : ''}
+                    <button type="button" class="btn" onclick="replayAuditQuestionInChat(${it.id})">Testar no chat</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        })
+        .withFailureHandler(function(err) {
+          tbody.innerHTML = '<tr><td colspan="6" style="color:#fca5a5;">' + escapeHtml(err.message || String(err)) + '</td></tr>';
+        })
+        .adminGetAuditLog(emailFilter, statusFilter);
+    }
+
+    document.addEventListener('click', function() {
+      if (openHistoryMenuId !== null) {
+        openHistoryMenuId = null;
+        renderSidebarHistory();
+      }
+    });
+
+    function toggleHistoryMenu(evt, id) {
+      evt.stopPropagation();
+      openHistoryMenuId = (openHistoryMenuId === id) ? null : id;
+      renderSidebarHistory();
+    }
+
+    function rerunFromSidebar(evt, id) {
+      evt.stopPropagation();
+      openHistoryMenuId = null;
+      const item = savedHistoryList.find(function(x) { return x.id === id; });
+      renderSidebarHistory();
+      if (item && item.pergunta) {
+        submitQuestion(item.pergunta);
+      }
+    }
+</script>

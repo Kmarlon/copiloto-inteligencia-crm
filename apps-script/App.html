@@ -1,0 +1,401 @@
+<script>
+    let currentUser = null;
+    let activePromptTab = 'marketing';
+    let chipsCollapsed = false;
+    const ALL_RESORTS = ['MAGNA', 'CUMBUCO', 'CHARME', 'TAIBA', 'ICARAIZI'];
+    let allowedUserResorts = ALL_RESORTS.slice();
+    let selectedResorts = ALL_RESORTS.slice();
+    const historyItems = [];
+    let savedHistoryList = [];
+    let activeHistoryId = null;
+    let openHistoryMenuId = null;
+    let adminUsersCache = [];
+
+    function renderResortButtons() {
+      document.querySelectorAll('.unit-btn').forEach(function(btn) {
+        const code = btn.getAttribute('data-resort');
+        const isAllowed = allowedUserResorts.indexOf(code) !== -1;
+        btn.classList.toggle('hidden', !isAllowed);
+        btn.classList.toggle('active', isAllowed && selectedResorts.indexOf(code) !== -1);
+      });
+      const resetBtn = document.getElementById('unitResetBtn');
+      if (resetBtn) {
+        resetBtn.classList.toggle('hidden', allowedUserResorts.length <= 1);
+      }
+    }
+
+    function toggleResort(code) {
+      if (allowedUserResorts.indexOf(code) === -1) return;
+      const idx = selectedResorts.indexOf(code);
+      if (idx !== -1) {
+        if (selectedResorts.length === 1) return;
+        selectedResorts.splice(idx, 1);
+      } else {
+        selectedResorts.push(code);
+      }
+      renderResortButtons();
+    }
+
+    function selectAllResorts() {
+      selectedResorts = allowedUserResorts.slice();
+      renderResortButtons();
+    }
+
+    function formatHistoryDate(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById('historySidebar');
+      if (sb) sb.classList.toggle('collapsed');
+    }
+
+    function startNewChat() {
+      activeHistoryId = null;
+      document.getElementById('thread').innerHTML = '';
+      renderSidebarHistory();
+      const input = document.getElementById('questionInput');
+      if (input) input.focus();
+    }
+
+    function loadChatHistoryList() {
+      google.script.run
+        .withSuccessHandler(function(res) {
+          savedHistoryList = (res && res.items) ? res.items : [];
+          renderSidebarHistory();
+        })
+        .withFailureHandler(function() {
+          const listEl = document.getElementById('historyList');
+          if (listEl) {
+            listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px;">Histórico indisponível no momento.</div>';
+          }
+        })
+        .getChatHistory();
+    }
+
+    function renderSidebarHistory() {
+      const listEl = document.getElementById('historyList');
+      const countEl = document.getElementById('historyCountLabel');
+      const searchEl = document.getElementById('historySearch');
+      if (!listEl) return;
+
+      const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+      const filtered = savedHistoryList.filter(function(item) {
+        if (!q) return true;
+        return (item.pergunta + ' ' + (item.resorts_filtro || '')).toLowerCase().indexOf(q) !== -1;
+      });
+
+      if (countEl) {
+        countEl.textContent = savedHistoryList.length + (savedHistoryList.length === 1 ? ' consulta' : ' consultas');
+      }
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px;">' +
+          (savedHistoryList.length === 0 ? 'Suas consultas aparecerão aqui.' : 'Nenhuma consulta encontrada.') +
+          '</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(function(item) {
+        const isActive = activeHistoryId === item.id;
+        const isMenuOpen = openHistoryMenuId === item.id;
+        const when = formatHistoryDate(item.criado_em);
+        const meta = [when, item.row_count + ' reg.', item.resorts_filtro || 'Todas'].filter(Boolean).join(' • ');
+        const menuHtml = isMenuOpen ? `
+          <div class="hist-menu" onclick="event.stopPropagation()">
+            <button type="button" class="hist-menu-action" onclick="rerunFromSidebar(event, ${item.id})">Reexecutar consulta</button>
+            <button type="button" class="hist-menu-action danger" onclick="removeHistoryItem(event, ${item.id})">Apagar consulta</button>
+          </div>
+        ` : '';
+        return `
+          <div class="hist-item ${isActive ? 'active' : ''}" onclick="openSavedHistory(${item.id})">
+            <div class="hist-title" title="${escapeHtml(item.pergunta)}">${escapeHtml(item.pergunta)}</div>
+            <div class="hist-meta">${escapeHtml(meta)}</div>
+            <button type="button" class="hist-menu-btn" title="Opções" onclick="toggleHistoryMenu(event, ${item.id})">⋯</button>
+            ${menuHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openSavedHistory(id) {
+      activeHistoryId = id;
+      renderSidebarHistory();
+      const thread = document.getElementById('thread');
+      thread.innerHTML = '<div class="loader-card"><span class="pulse"></span><span>Carregando consulta salva do histórico...</span></div>';
+
+      if (window.innerWidth <= 860) {
+        const sb = document.getElementById('historySidebar');
+        if (sb) sb.classList.add('collapsed');
+      }
+
+      google.script.run
+        .withSuccessHandler(function(item) {
+          thread.innerHTML = '';
+          const idx = historyItems.push(item) - 1;
+          const when = formatHistoryDate(item.criado_em);
+          const filterLabel = item.resorts_filtro || 'Todas as bases';
+          const userHtml = `
+            <div class="user-msg-wrap">
+              <div class="user-msg">
+                <small>${escapeHtml(currentUser.email)} • ${escapeHtml(filterLabel)} • Salvo em ${escapeHtml(when)}</small>
+                ${escapeHtml(item.pergunta)}
+              </div>
+            </div>
+          `;
+          thread.insertAdjacentHTML('beforeend', userHtml);
+          thread.insertAdjacentHTML('beforeend', renderResponseCard(item, idx, item.pergunta));
+        })
+        .withFailureHandler(function(err) {
+          thread.innerHTML = `<div class="error-box">${escapeHtml(err.message || String(err))}</div>`;
+        })
+        .getChatHistoryItem(id);
+    }
+
+    function removeHistoryItem(evt, id) {
+      evt.stopPropagation();
+      openHistoryMenuId = null;
+      if (!confirm('Deseja apagar esta consulta do seu histórico?')) {
+        renderSidebarHistory();
+        return;
+      }
+      google.script.run
+        .withSuccessHandler(function() {
+          savedHistoryList = savedHistoryList.filter(function(x) { return x.id !== id; });
+          if (activeHistoryId === id) {
+            activeHistoryId = null;
+            document.getElementById('thread').innerHTML = '';
+          }
+          renderSidebarHistory();
+        })
+        .deleteChatHistoryItem(id, false);
+    }
+
+    function confirmClearHistory() {
+      if (savedHistoryList.length === 0) return;
+      if (!confirm('Deseja limpar todo o seu histórico lateral de consultas?')) return;
+      google.script.run
+        .withSuccessHandler(function() {
+          savedHistoryList = [];
+          activeHistoryId = null;
+          renderSidebarHistory();
+        })
+        .deleteChatHistoryItem(null, true);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function init() {
+      google.script.run
+        .withSuccessHandler(function(access) {
+          currentUser = access;
+          const badge = document.getElementById('userBadge');
+          if (!access.authorized) {
+            badge.innerHTML = '<span style="color:var(--err);font-weight:600;">' + escapeHtml(access.email) + ' • Não autorizado</span>';
+            document.getElementById('blockedMessage').textContent =
+              (access.reason || 'Conta não autorizada.') + ' (' + access.email + ')';
+            document.getElementById('blockedView').classList.remove('hidden');
+            return;
+          }
+          const areaLabel = access.area ? access.area : 'Workspace';
+          const adminTag = access.is_admin ? ' <span class="tag-admin" style="margin-left:4px;">Admin</span>' : '';
+          badge.innerHTML = '<span class="dot"></span><span>' + escapeHtml(access.email) + '</span>' + adminTag;
+
+          if (access.is_admin) {
+            document.getElementById('adminOpenBtn').classList.remove('hidden');
+          }
+
+          if (Array.isArray(access.allowed_resorts) && access.allowed_resorts.length > 0) {
+            allowedUserResorts = access.allowed_resorts.slice();
+            selectedResorts = allowedUserResorts.slice();
+          }
+          renderResortButtons();
+
+          const piiPill = document.getElementById('piiPill');
+          if (access.pode_ver_pii) {
+            piiPill.innerHTML = 'Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • CPF/E-mail liberados';
+          } else {
+            piiPill.innerHTML = '<span style="color:var(--warn);">Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • Dados PII ocultados (LGPD)</span>';
+          }
+
+          document.getElementById('appView').classList.remove('hidden');
+          document.getElementById('historySidebar').classList.remove('hidden');
+          document.getElementById('sidebarToggleBtn').classList.remove('hidden');
+          if (window.innerWidth <= 860) {
+            document.getElementById('historySidebar').classList.add('collapsed');
+          }
+          renderPromptChips();
+          loadChatHistoryList();
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById('blockedMessage').textContent = err.message || String(err);
+          document.getElementById('blockedView').classList.remove('hidden');
+        })
+        .getCurrentUserAccess();
+    }
+
+    function sendPreset(text) {
+      document.getElementById('questionInput').value = '';
+      submitQuestion(text);
+    }
+
+    function handleSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('questionInput');
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = '';
+      submitQuestion(q);
+    }
+
+    function submitQuestion(question) {
+      const btn = document.getElementById('submitBtn');
+      const thread = document.getElementById('thread');
+      btn.disabled = true;
+
+      const filterLabel = selectedResorts.length === ALL_RESORTS.length
+        ? 'Todas as bases'
+        : 'Bases: ' + selectedResorts.join(', ');
+
+      const userHtml = `
+        <div class="user-msg-wrap">
+          <div class="user-msg">
+            <small>${escapeHtml(currentUser.email)} • ${escapeHtml(filterLabel)}</small>
+            ${escapeHtml(question)}
+          </div>
+        </div>
+      `;
+      thread.insertAdjacentHTML('beforeend', userHtml);
+
+      const loaderId = 'loader-' + Date.now();
+      thread.insertAdjacentHTML(
+        'beforeend',
+        `<div id="${loaderId}" class="loader-card"><span class="pulse"></span><span>Traduzindo pergunta com Gemini (${escapeHtml(filterLabel)}) → Validando SQL → Consultando PostgreSQL (crm_opera)...</span></div>`
+      );
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          const loader = document.getElementById(loaderId);
+          if (loader) loader.remove();
+          btn.disabled = false;
+
+          const idx = historyItems.push(res) - 1;
+          if (res.history_id) {
+            activeHistoryId = res.history_id;
+          }
+          thread.insertAdjacentHTML('beforeend', renderResponseCard(res, idx, question));
+          loadChatHistoryList();
+          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        })
+        .withFailureHandler(function(err) {
+          const loader = document.getElementById(loaderId);
+          if (loader) loader.remove();
+          btn.disabled = false;
+          thread.insertAdjacentHTML(
+            'beforeend',
+            `<div class="error-box">${escapeHtml(err.message || String(err))}</div>`
+          );
+          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        })
+        .askCopilot(question, selectedResorts.slice());
+    }
+
+    function rerunQuestionFromHistory(idx) {
+      const item = historyItems[idx];
+      if (!item) return;
+      const q = item.pergunta || item._question;
+      if (q) submitQuestion(q);
+    }
+
+    function renderResponseCard(res, idx, originalQuestion) {
+      if (originalQuestion && !res._question) {
+        res._question = originalQuestion;
+      }
+      const chartHtml = buildChartMarkup(idx);
+      let tableHtml = '';
+      if (res.columns && res.columns.length > 0) {
+        const hiddenNote = res.hidden_pii_columns && res.hidden_pii_columns.length > 0
+          ? ` • <span style="color:var(--warn);">${res.hidden_pii_columns.length} coluna(s) PII ocultada(s)</span>`
+          : '';
+        tableHtml = `
+          <div class="table-box">
+            <div class="table-bar">
+              <div>${res.row_count} registros retornados • ${res.latency_ms} ms${hiddenNote}</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${(res.pergunta || res._question) ? `<button class="btn" onclick="rerunQuestionFromHistory(${idx})">Reexecutar</button>` : ''}
+                ${res.sql ? `<button class="btn" onclick="toggleSql(${idx})">Ver SQL</button>` : ''}
+                <button class="btn btn-primary" onclick="downloadCsv(${idx})">Baixar CSV</button>
+              </div>
+            </div>
+            ${res.sql ? `<pre id="sql-${idx}" class="sql-pre hidden">${escapeHtml(res.sql)}</pre>` : ''}
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>${res.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
+                </thead>
+                <tbody>
+                  ${res.rows.map(r => `<tr>${res.columns.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="bot-msg">
+          <div class="bot-header">
+            <div class="bot-id">
+              <span class="bot-avatar">G</span>
+              <span>Gemini • Carmel CRM</span>
+            </div>
+            <span style="color:var(--muted);">Validado em crm_opera</span>
+          </div>
+          <p class="bot-summary">${escapeHtml(res.summary)}</p>
+          ${chartHtml}
+          ${tableHtml}
+        </div>
+      `;
+    }
+
+    function toggleSql(idx) {
+      const el = document.getElementById('sql-' + idx);
+      if (el) el.classList.toggle('hidden');
+    }
+
+    function downloadCsv(idx) {
+      const res = historyItems[idx];
+      if (!res || !res.columns) return;
+      const header = res.columns.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';');
+      const lines = res.rows.map(r =>
+        res.columns.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(';')
+      );
+      const csv = '\uFEFF' + [header].concat(lines).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `carmel_crm_${idx + 1}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    window.addEventListener('load', init);
+  
+</script>

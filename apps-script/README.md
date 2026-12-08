@@ -34,7 +34,15 @@
    * Em **Propriedades do Script**, adicione:
      * `API_BASE_URL` = `https://api-crm.seudominio.com.br`
      * `COPILOT_API_KEY` = mesmo valor configurado no Dockge.
-4. Cole o conteúdo dos arquivos desta pasta (`appsscript.json`, `Code.gs` e crie o arquivo HTML `Index.html`).
+4. No editor (`<>`), cole os arquivos modulares desta pasta (usando o botão **`+` → HTML** para cada arquivo `.html`):
+   * `appsscript.json`
+   * `Code.gs` (ou `Código.gs`) — inclui o helper `include(filename)` e pontes para a API
+   * `Index.html` — estrutura HTML principal (carrega os parciais abaixo via `<?!= include('...'); ?>`)
+   * `Styles.html` — tema escuro, layout responsivo, gráficos e modal Admin
+   * `App.html` — núcleo do chat, filtro de bases ativas, histórico lateral e exportação CSV
+   * `Prompts.html` — catálogo das 72 consultas sugeridas (Marketing, Comercial e Experiências & A&B)
+   * `Charts.html` — motor de gráficos SVG (Pizza, Colunas, Barras, Lollipop e KPIs)
+   * `Admin.html` — Painel Admin (usuários, permissões, auditoria LGPD e Console SQL)
 5. Clique em **Implantar → Nova implantação → App da Web**:
    * **Executar como:** `Eu` (conta admin/TI)
    * **Quem pode acessar:** `Qualquer pessoa em [sua organização]`
