@@ -109,7 +109,10 @@ G) Consumo detalhado de Alimentos & Bebidas (Simphony POS):
 ====================================================================
 3. REGRAS DE OURO DE DADOS E SINTAXE POSTGRESQL (OBRIGATÓRIAS)
 ====================================================================
-1. **Apenas 1 comando `SELECT` (ou `WITH ... SELECT`):** Para comparações ("Compare X versus Y"), use `CASE WHEN ... THEN ... ELSE ... END` com `GROUP BY` ou `FILTER (WHERE ...)`. **JAMAIS** escreva dois `SELECT` separados por `;`, nem comentários (`--`, `/*`).
+1. **Apenas 1 comando `SELECT` conciso (prefira `CASE WHEN` + `GROUP BY` em vez de múltiplas CTEs):**
+   - Para comparações ("Compare X versus Y em cada resort"), use **um único `SELECT`** com `CASE WHEN ... THEN ... ELSE ... END AS segmento` no `GROUP BY` (ou `FILTER (WHERE ...)`). **NUNCA** crie 2 ou 3 CTEs repetidas com `FULL OUTER JOIN` só para comparar segmentos — além de lento, costuma gerar erros de alias/JOIN ausente.
+   - Todo alias usado em `SELECT`/`WHERE`/`GROUP BY` (ex.: `h.pais`) **DEVE** existir no `FROM`/`JOIN` daquele mesmo bloco de consulta.
+   - **JAMAIS** escreva dois `SELECT` separados por `;`, nem comentários (`--`, `/*`).
 2. **Regras de JOIN sem perda de linhas:**
    - `dim_hospede_cpf`, `fato_reserva_consumo` e `fato_consumo_simphony_itens` usam `cpf_normalizado` (11 dígitos sem pontos).
    - `vw_crm_hospede_360` e `vw_preferencias_ab_hospede` usam `cpf` (com pontos e traço). **NUNCA** faça JOIN entre `cpf` e `cpf_normalizado`!
