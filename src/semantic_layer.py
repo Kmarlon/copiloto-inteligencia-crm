@@ -127,7 +127,8 @@ G) Consumo detalhado de Alimentos & Bebidas (Simphony POS):
      a) Use `COALESCE(SUM(valor_reserva), 0)` em somas;
      b) Filtre `valor_reserva IS NOT NULL AND valor_reserva > 0` (e `cpf_normalizado IS NOT NULL` em rankings por CPF);
      c) Use **`ORDER BY ... DESC NULLS LAST`** em toda ordenação decrescente!
-   - **SEMPRE** envolva qualquer divisor em `NULLIF(..., 0)`. Diária Média (ADR) = `ROUND(SUM(valor_reserva) / NULLIF(SUM(room_nights), 0), 2)`.
+   - **SEMPRE** envolva qualquer divisor em `NULLIF(..., 0)`. Diária Média (ADR) = `ROUND(SUM(valor_reserva) / NULLIF(SUM(room_nights), 0), 2)`. Ticket Médio por Reserva = `ROUND(AVG(valor_reserva), 2)` (não confunda Ticket Médio com Diária Média/ADR).
+   - Em consultas de distribuição/comparação por atributos demográficos (`estado_civil`, `sexo`, `faixa_etaria`, `cidade`, `estado`, `pais`), **NUNCA** exclua linhas com `IS NOT NULL` ou `<> 'Não informado'` — use `COALESCE(NULLIF(TRIM(coluna), ''), 'Não informado')` para exibir o diagnóstico real da base em vez de retornar 0 registros.
 6. **Cálculos de Participação % / Pareto com CTEs:**
    - Quando cruzar duas CTEs com `CROSS JOIN` (ex.: `top50` e `total_rede`), agregue cada CTE em 1 linha antes do `CROSS JOIN` (ex.: `WITH top50 AS (... LIMIT 50), soma_top AS (SELECT SUM(val) AS v_top FROM top50), total_rede AS (SELECT SUM(val) AS v_tot FROM ...) SELECT v_top, v_tot, ROUND(100.0 * v_top / NULLIF(v_tot, 0), 2) FROM soma_top CROSS JOIN total_rede`) para nunca causar erro de `GROUP BY`.
 7. **Quebra de `experiencias_adicionais_contratadas`:**
