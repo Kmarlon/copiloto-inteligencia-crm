@@ -627,6 +627,128 @@ def delete_chat_history(
     return {"deleted": deleted}
 
 
+@app.post("/v1/chat/history/rerun", response_model=AskResponse)
+def rerun_chat_history_item(
+    payload: HistoryItemRequest,
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> AskResponse:
+    """
+    Reexecuta diretamente no PostgreSQL (`copilot_ro`) o SQL já salvo no histórico do usuário,
+    sem chamar a LLM (zero custo de tokens, ~100ms), respeitando as permissões atuais de PII.
+    """
+    started = time.perf_counter()
+    settings = get_settings()
+    _verify_api_key(x_api_key, settings)
+
+    access = resolve_user_access(payload.email, settings)
+    if not access.authorized:
+        raise HTTPException(status_code=403, detail=access.reason or "Acesso não autorizado.")
+
+    admin_conninfo = settings.audit_pg_conninfo
+    if not admin_conninfo:
+        raise HTTPException(status_code=404, detail="Histórico indisponível.")
+
+    with psycopg.connect(admin_conninfo, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, pergunta, resorts_filtro, sql_gerado
+                FROM crm_copilot.chat_history
+                WHERE id = %s AND LOWER(email_usuario) = %s
+                LIMIT 1;
+                """,
+                (payload.id, access.email),
+            )
+            saved = cur.fetchone()
+
+    if not saved or not saved.get("sql_gerado"):
+        raise HTTPException(
+            status_code=404,
+            detail="Consulta ou SQL salvo não encontrado no seu histórico.",
+        )
+
+    question = str(saved["pergunta"])
+    validated_sql: Optional[str] = None
+
+    try:
+        validated_sql = validate_and_enforce_sql(
+            str(saved["sql_gerado"]), max_rows=settings.copilot_max_rows
+        )
+        columns, rows = _execute_readonly_sql(validated_sql, settings)
+        visible_cols, visible_rows, hidden_pii = apply_pii_policy(
+            columns, rows, can_see_pii=access.pode_ver_pii
+        )
+        elapsed = int((time.perf_counter() - started) * 1000)
+        summary = (
+            f"Consulta reexecutada diretamente no PostgreSQL com dados atualizados "
+            f"({len(visible_rows)} registro(s) retornado(s) em {elapsed} ms, sem uso de tokens de IA)."
+        )
+
+        # Atualiza o registro salvo no histórico com os dados frescos
+        try:
+            with psycopg.connect(admin_conninfo) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE crm_copilot.chat_history
+                        SET criado_em       = NOW(),
+                            summary         = %s,
+                            columns_json    = %s,
+                            rows_json       = %s,
+                            row_count       = %s,
+                            hidden_pii_json = %s,
+                            latency_ms      = %s
+                        WHERE id = %s AND LOWER(email_usuario) = %s;
+                        """,
+                        (
+                            summary,
+                            Jsonb(visible_cols),
+                            Jsonb(visible_rows),
+                            len(visible_rows),
+                            Jsonb(hidden_pii),
+                            elapsed,
+                            payload.id,
+                            access.email,
+                        ),
+                    )
+                conn.commit()
+        except Exception as exc:
+            logger.warning("Falha ao atualizar histórico no rerun: %s", exc)
+
+        _write_audit_log(
+            settings,
+            email=access.email,
+            authorized=True,
+            pode_ver_pii=access.pode_ver_pii,
+            question=question,
+            sql_gerado=validated_sql,
+            status="OK_RERUN",
+            qtd_linhas=len(visible_rows),
+            latencia_ms=elapsed,
+        )
+
+        return AskResponse(
+            history_id=int(saved["id"]),
+            summary=summary,
+            sql=validated_sql,
+            columns=visible_cols,
+            rows=visible_rows,
+            row_count=len(visible_rows),
+            hidden_pii_columns=hidden_pii,
+            latency_ms=elapsed,
+            pode_ver_pii=access.pode_ver_pii,
+        )
+
+    except SQLValidationError as exc:
+        raise HTTPException(status_code=400, detail=f"SQL bloqueado pela política de segurança: {exc}") from exc
+    except psycopg.Error as exc:
+        logger.error("Erro PostgreSQL ao reexecutar SQL salvo: %s", exc)
+        raise HTTPException(
+            status_code=422,
+            detail="Não foi possível reexecutar o SQL salvo no banco de dados.",
+        ) from exc
+
+
 # -----------------------------------------------------------------------------
 # Endpoints Administrativos (Gestão de Usuários, Permissões e Auditoria LGPD)
 # -----------------------------------------------------------------------------

@@ -128,6 +128,14 @@ function deleteChatHistoryItem(id, clearAll) {
 }
 
 /**
+ * Reexecuta diretamente no PostgreSQL o SQL salvo de um item do histórico (zero tokens de IA).
+ */
+function rerunChatHistoryItem(id) {
+  var email = _getWorkspaceUserEmail_();
+  return _postApi_('/v1/chat/history/rerun', { email: email, id: Number(id) });
+}
+
+/**
  * [ADMIN] Lista todos os usuários cadastrados e suas permissões.
  */
 function adminListUsers() {

@@ -318,8 +318,13 @@
     function rerunQuestionFromHistory(idx) {
       const item = historyItems[idx];
       if (!item) return;
-      const q = item.pergunta || item._question;
-      if (q) submitQuestion(q);
+      const q = item.pergunta || item._question || '';
+      const hid = item.history_id || item.id;
+      if (hid) {
+        rerunSavedHistory(hid, q);
+      } else if (q) {
+        submitQuestion(q);
+      }
     }
 
     function renderResponseCard(res, idx, originalQuestion) {
