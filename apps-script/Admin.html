@@ -278,7 +278,7 @@
             return;
           }
           tbody.innerHTML = adminAuditCache.map(function(it) {
-            const stClass = it.status === 'OK' ? 'tag-ok' : (it.status === 'FORBIDDEN' || it.status === 'BLOCKED_SQL' ? 'tag-off' : 'tag-warn');
+            const stClass = (it.status === 'OK' || it.status === 'OK_RERUN') ? 'tag-ok' : (it.status === 'FORBIDDEN' || it.status === 'BLOCKED_SQL' ? 'tag-off' : 'tag-warn');
             const errSnippet = it.mensagem_erro
               ? `<div style="font-size:11px;color:#fca5a5;margin-top:4px;white-space:normal;">Erro: ${escapeHtml(it.mensagem_erro.slice(0, 180))}</div>`
               : '';
@@ -306,28 +306,5 @@
           tbody.innerHTML = '<tr><td colspan="6" style="color:#fca5a5;">' + escapeHtml(err.message || String(err)) + '</td></tr>';
         })
         .adminGetAuditLog(emailFilter, statusFilter);
-    }
-
-    document.addEventListener('click', function() {
-      if (openHistoryMenuId !== null) {
-        openHistoryMenuId = null;
-        renderSidebarHistory();
-      }
-    });
-
-    function toggleHistoryMenu(evt, id) {
-      evt.stopPropagation();
-      openHistoryMenuId = (openHistoryMenuId === id) ? null : id;
-      renderSidebarHistory();
-    }
-
-    function rerunFromSidebar(evt, id) {
-      evt.stopPropagation();
-      openHistoryMenuId = null;
-      const item = savedHistoryList.find(function(x) { return x.id === id; });
-      renderSidebarHistory();
-      if (item && item.pergunta) {
-        submitQuestion(item.pergunta);
-      }
     }
 </script>

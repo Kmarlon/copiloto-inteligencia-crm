@@ -315,6 +315,81 @@
         .askCopilot(question, selectedResorts.slice());
     }
 
+    document.addEventListener('click', function() {
+      if (openHistoryMenuId !== null) {
+        openHistoryMenuId = null;
+        renderSidebarHistory();
+      }
+    });
+
+    function toggleHistoryMenu(evt, id) {
+      evt.stopPropagation();
+      openHistoryMenuId = (openHistoryMenuId === id) ? null : id;
+      renderSidebarHistory();
+    }
+
+    function rerunFromSidebar(evt, id) {
+      evt.stopPropagation();
+      openHistoryMenuId = null;
+      const item = savedHistoryList.find(function(x) { return x.id === id; });
+      renderSidebarHistory();
+      if (window.innerWidth <= 860) {
+        const sb = document.getElementById('historySidebar');
+        if (sb) sb.classList.add('collapsed');
+      }
+      rerunSavedHistory(id, item && item.pergunta ? item.pergunta : 'Consulta salva');
+    }
+
+    function rerunSavedHistory(historyId, questionLabel) {
+      const btn = document.getElementById('submitBtn');
+      const thread = document.getElementById('thread');
+      if (btn) btn.disabled = true;
+
+      const label = questionLabel || 'Consulta salva #' + historyId;
+      const userHtml = `
+        <div class="user-msg-wrap">
+          <div class="user-msg">
+            <small>${escapeHtml(currentUser.email)} • Reexecução direta SQL (0 tokens IA)</small>
+            ${escapeHtml(label)}
+          </div>
+        </div>
+      `;
+      thread.insertAdjacentHTML('beforeend', userHtml);
+
+      const loaderId = 'loader-' + Date.now();
+      thread.insertAdjacentHTML(
+        'beforeend',
+        `<div id="${loaderId}" class="loader-card"><span class="pulse"></span><span>Reexecutando SQL salvo diretamente no PostgreSQL (crm_opera) sem chamar a IA...</span></div>`
+      );
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          const loader = document.getElementById(loaderId);
+          if (loader) loader.remove();
+          if (btn) btn.disabled = false;
+
+          const idx = historyItems.push(res) - 1;
+          if (res.history_id) {
+            activeHistoryId = res.history_id;
+          }
+          thread.insertAdjacentHTML('beforeend', renderResponseCard(res, idx, label));
+          loadChatHistoryList();
+          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        })
+        .withFailureHandler(function(err) {
+          const loader = document.getElementById(loaderId);
+          if (loader) loader.remove();
+          if (btn) btn.disabled = false;
+          thread.insertAdjacentHTML(
+            'beforeend',
+            `<div class="error-box">${escapeHtml(err.message || String(err))}</div>`
+          );
+          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        })
+        .rerunChatHistoryItem(historyId);
+    }
+
     function rerunQuestionFromHistory(idx) {
       const item = historyItems[idx];
       if (!item) return;
