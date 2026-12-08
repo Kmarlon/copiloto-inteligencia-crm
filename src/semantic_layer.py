@@ -74,6 +74,7 @@ A) `crm_opera.dim_hospede_cpf` (1 linha por CPF válido — USE para contagens/r
    - `estado_civil` (TEXT ou NULL), `nacionalidade` (código ISO ex. 'BR'/'US' ou nome), `cidade` (TEXT), `estado` (sigla UF ex. 'CE', 'SP', 'RJ' ou nome), `pais` (código ISO ex. 'BR', 'BRA', 'US' ou 'Brasil')
    - `qtd_reservas_cpf` (INT), `qtd_checkouts_cpf` (INT), `hospede_recorrente_gt2` ('Sim' quando qtd_checkouts_cpf > 2, senão 'Não'), `qtd_reservas_abandonadas_cpf` (INT)
    - `resorts_hospedados` (TEXT com nomes de exibição separados por ', '; se contiver ',', o hóspede já ficou em 2+ resorts)
+   - **ATENÇÃO:** `dim_hospede_cpf` (`d`) **NÃO possui** colunas de reserva (`utilizou_spa`, `utilizou_restaurante`, `utilizou_escola_kite`, `valor_reserva`, `room_nights`, `status_reserva`, `resort`, `canal_compra`). Essas colunas existem APENAS em `fato_reserva_consumo` (`f`) ou `vw_crm_hospede_360`!
 
 B) `crm_opera.fato_reserva_consumo` (1 linha por reserva `(resort, resv_name_id)` — abrange 100% das reservas, inclusive estrangeiros sem CPF; PREFIRA para métricas gerais de receita, room nights, ADR, canais, tarifas, antecedência, cancelamentos, ocupação e taxas de SPA/Kite/Experiências):
    - Chaves: `resort` ('MAGNA'|'CUMBUCO'|'CHARME'|'TAIBA'|'ICARAIZI'), `resv_name_id` (BIGINT), `numero_reserva` (VARCHAR), `cpf_normalizado` (11 dígitos ou NULL)
@@ -113,17 +114,22 @@ G) Consumo detalhado de Alimentos & Bebidas (Simphony POS):
    - Para comparações ("Compare X versus Y em cada resort"), use **um único `SELECT`** com `CASE WHEN ... THEN ... ELSE ... END AS segmento` no `GROUP BY` (ou `FILTER (WHERE ...)`). **NUNCA** crie 2 ou 3 CTEs repetidas com `FULL OUTER JOIN` só para comparar segmentos — além de lento, costuma gerar erros de alias/JOIN ausente.
    - Todo alias usado em `SELECT`/`WHERE`/`GROUP BY` (ex.: `h.pais`) **DEVE** existir no `FROM`/`JOIN` daquele mesmo bloco de consulta.
    - **JAMAIS** escreva dois `SELECT` separados por `;`, nem comentários (`--`, `/*`).
-2. **Regras de JOIN sem perda de linhas:**
+2. **Regras de JOIN sem perda nem duplicação de linhas:**
    - `dim_hospede_cpf`, `fato_reserva_consumo` e `fato_consumo_simphony_itens` usam `cpf_normalizado` (11 dígitos sem pontos).
    - `vw_crm_hospede_360` e `vw_preferencias_ab_hospede` usam `cpf` (com pontos e traço). **NUNCA** faça JOIN entre `cpf` e `cpf_normalizado`!
    - **NUNCA** compare `numero_reserva` (VARCHAR) com `resv_name_id` (BIGINT)! Junte `fato_consumo_simphony_itens i` com `fato_reserva_consumo f` usando `f.resort = i.resort AND f.resv_name_id = i.resv_name_id`.
+   - Ao filtrar presença/ausência de hóspedes em resorts (cross-sell), use **`EXISTS` / `NOT EXISTS`** (ou `SELECT DISTINCT cpf_normalizado` na CTE) — **NUNCA** faça `JOIN` com uma CTE de reservas sem `DISTINCT`, pois isso multiplica as linhas do hóspede!
+   - Quando a pergunta exigir que o hóspede tenha consumido algo no Simphony ("e que consumiram vinhos..."), use **`INNER JOIN`** (ou `EXISTS`) com a CTE de consumo — nunca `LEFT JOIN` sem filtro `> 0`.
+   - Ao juntar `fato_reserva_consumo f` com `dim_hospede_cpf d`, lembre-se sempre: `f.utilizou_spa`, `f.valor_reserva`, `f.room_nights`, `f.status_reserva`, `f.resort` são da tabela **`f`**; `d.estado`, `d.pais`, `d.nacionalidade`, `d.hospede_recorrente_gt2`, `d.qtd_checkouts_cpf` são da tabela **`d`**.
 3. **Status de Reserva no OPERA:**
    - Para **reservas/vendas/receitas efetivas**, filtre SEMPRE: `status_reserva NOT IN ('CANCELLED', 'CANCELED', 'NO SHOW', 'WAITLIST')` (note as duas grafias `CANCELLED` e `CANCELED`!).
    - Para **cancelamentos / no-show / abandonos**, filtre: `status_reserva IN ('CANCELLED', 'CANCELED', 'NO SHOW')`.
    - Para **check-outs concluídos**, filtre: `status_reserva = 'CHECKED OUT'`.
-4. **Geografia (Brasil, Exterior e Estados):**
+4. **Geografia (Brasil, Exterior, Ceará e Outros Estados):**
    - `pais` e `nacionalidade` podem estar como código ISO (`'BR'`, `'BRA'`) ou nome (`'Brasil'`, `'Brazil'`). Para **hóspedes internacionais**, filtre: `COALESCE(NULLIF(TRIM(pais), ''), NULLIF(TRIM(nacionalidade), '')) IS NOT NULL AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pais), ''), nacionalidade))) NOT IN ('BR', 'BRA', 'BRASIL', 'BRAZIL')`.
-   - `estado` geralmente é a sigla UF (`'CE'`, `'SP'`, `'RJ'`). Para Ceará, use `UPPER(TRIM(estado)) IN ('CE', 'CEARÁ', 'CEARA')`.
+   - `estado` geralmente é a sigla UF (`'CE'`, `'SP'`, `'RJ'`). Para **Ceará**, use `UPPER(TRIM(COALESCE(estado, ''))) IN ('CE', 'CEARÁ', 'CEARA')`.
+   - Para **"fora do Ceará"** (inclui outros estados do Brasil e internacionais), use APENAS `UPPER(TRIM(COALESCE(estado, ''))) NOT IN ('CE', 'CEARÁ', 'CEARA')` — **JAMAIS** adicione `pais NOT IN ('BR', ...)` quando a pergunta pedir "fora do Ceará" ou "outros estados do Brasil", pois isso excluiria todos os brasileiros!
+   - Para **"outros estados do Brasil"** (comparando Ceará vs. Outros Estados do Brasil vs. Internacionais), classifique na ordem de `CASE WHEN`: primeiro **Internacionais**, depois **Ceará**, depois **Outros Estados do Brasil** (ou `Não informado` se estado e país forem nulos).
 5. **Divisões seguras (`NULLIF`) e Ordenação sem `NULL` no topo (`DESC NULLS LAST` — CRÍTICO NO POSTGRESQL):**
    - No PostgreSQL, `ORDER BY coluna DESC` coloca `NULL` em primeiro lugar (`NULLS FIRST`) por padrão! Se houver reservas com `valor_reserva IS NULL`, um `ORDER BY SUM(valor_reserva) DESC LIMIT 50` retornará 50 linhas nulas!
    - Portanto, **SEMPRE**:

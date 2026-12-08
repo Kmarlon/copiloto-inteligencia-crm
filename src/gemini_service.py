@@ -287,9 +287,9 @@ class GeminiService:
             f"A consulta PostgreSQL gerada para a pergunta abaixo falhou ao executar.\n"
             f"Pergunta original: {question.strip()}{resort_note}\n\n"
             f"SQL que falhou:\n{failed_sql}\n\n"
-            f"Erro retornado pelo PostgreSQL:\n{pg_error[:400]}\n\n"
-            f"Corrija o SQL mantendo um único comando SELECT válido em crm_opera, "
-            f"usando NULLIF(..., 0) em divisões e GROUP BY compatível com PostgreSQL."
+            f"Erro retornado pelo PostgreSQL:\n{pg_error[:600]}\n\n"
+            f"Corrija o SQL obedecendo exatamente o erro e o HINT do PostgreSQL (ex.: corrigindo o alias da tabela de cada coluna), "
+            f"mantendo um único comando SELECT válido em crm_opera, usando NULLIF(..., 0) em divisões e GROUP BY compatível com PostgreSQL."
         )
         raw = await self._generate(
             system_instruction=SEMANTIC_SCHEMA_PROMPT,

@@ -402,10 +402,20 @@
       renderPromptChips();
     }
 
+    function setChipsCollapsed(collapsed) {
+      chipsCollapsed = Boolean(collapsed);
+      const container = document.getElementById('chipsContainer');
+      const toggleBtn = document.getElementById('toggleChipsBtn');
+      if (container) {
+        container.classList.toggle('hidden', chipsCollapsed);
+      }
+      if (toggleBtn) {
+        toggleBtn.textContent = chipsCollapsed ? 'Mostrar sugestões' : 'Ocultar sugestões';
+      }
+    }
+
     function toggleChipsGrid() {
-      chipsCollapsed = !chipsCollapsed;
-      document.getElementById('chipsContainer').classList.toggle('hidden', chipsCollapsed);
-      document.getElementById('toggleChipsBtn').textContent = chipsCollapsed ? 'Mostrar sugestões' : 'Ocultar sugestões';
+      setChipsCollapsed(!chipsCollapsed);
     }
 
     function sendGroupPreset(group, index) {
