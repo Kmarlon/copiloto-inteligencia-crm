@@ -609,8 +609,13 @@
     }
     .charts-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
+    }
+    @media (max-width: 780px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
     }
     .chart-subcard {
       background: var(--surface);
@@ -621,6 +626,9 @@
       flex-direction: column;
       gap: 10px;
       min-width: 0;
+    }
+    .chart-subcard.wide {
+      grid-column: 1 / -1;
     }
     .chart-subhead {
       display: flex;
@@ -652,8 +660,8 @@
       align-items: flex-end;
       justify-content: space-around;
       gap: 10px;
-      height: 175px;
-      padding: 18px 6px 4px;
+      height: 185px;
+      padding: 18px 8px 4px;
       overflow-x: auto;
     }
     .vbar-col {
@@ -662,9 +670,9 @@
       align-items: center;
       justify-content: flex-end;
       gap: 5px;
-      flex: 1;
-      min-width: 58px;
-      max-width: 110px;
+      flex: 1 1 0;
+      min-width: 64px;
+      max-width: 130px;
       height: 100%;
     }
     .vbar-val {
@@ -2591,11 +2599,32 @@
         ? `Visualizações simultâneas (${metricsToPlot.length} métricas)`
         : `Visualização: ${metricsToPlot[0]}`;
 
+      // Calcula quais cards devem ocupar largura total (evita corte horizontal em Colunas ou card órfão na última linha)
+      const wideFlags = metricsToPlot.map(function(metricCol, mIdx) {
+        const mode = st.styles[mIdx] || 'hbar';
+        if (metricsToPlot.length === 1) return true;
+        if (mode === 'vbar' && res.rows.length >= 5) return true;
+        return false;
+      });
+      // Se restar um número ímpar de cards normais (meia largura), expande o último normal para preencher a linha
+      let halfCount = 0;
+      let lastHalfIdx = -1;
+      wideFlags.forEach(function(isW, i) {
+        if (!isW) {
+          halfCount++;
+          lastHalfIdx = i;
+        }
+      });
+      if (halfCount % 2 === 1 && lastHalfIdx !== -1) {
+        wideFlags[lastHalfIdx] = true;
+      }
+
       const subcardsHtml = metricsToPlot.map(function(metricCol, mIdx) {
         const mode = st.styles[mIdx] || 'hbar';
         const styleName = STYLE_LABELS[mode] || mode;
+        const wideClass = wideFlags[mIdx] ? ' wide' : '';
         return `
-          <div class="chart-subcard">
+          <div class="chart-subcard${wideClass}">
             <div class="chart-subhead">
               <span class="chart-subtitle" title="${escapeHtml(metricCol)}">${escapeHtml(metricCol)}</span>
               <span class="chart-style-tag">${escapeHtml(styleName)}</span>
