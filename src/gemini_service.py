@@ -46,6 +46,27 @@ def _strip_json_fences(raw: str) -> str:
     return text.strip()
 
 
+_SQL_COMMENT_OR_QUOTED_RE = re.compile(
+    r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|--[^\r\n]*|/\*[\s\S]*?\*/",
+)
+
+
+def strip_sql_comments(sql: Optional[str]) -> Optional[str]:
+    """Remove comentários SQL (`--` e `/* */`) fora de literais/identificadores entre aspas."""
+    if not sql:
+        return sql
+
+    def _repl(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token.startswith("'") or token.startswith('"'):
+            return token
+        return ""
+
+    cleaned = _SQL_COMMENT_OR_QUOTED_RE.sub(_repl, sql)
+    lines = [line.rstrip() for line in cleaned.splitlines() if line.strip()]
+    return "\n".join(lines).strip()
+
+
 def parse_llm_json(raw: str) -> dict[str, Any]:
     """
     Faz parsing tolerante do JSON retornado pela LLM:
@@ -261,7 +282,7 @@ class GeminiService:
             raise
 
         return {
-            "sql": parsed.get("sql"),
+            "sql": strip_sql_comments(parsed.get("sql")),
             "explanation": parsed.get("explanation"),
             "reason": parsed.get("reason"),
         }
@@ -301,7 +322,7 @@ class GeminiService:
             parsed = parse_llm_json(raw)
         except GeminiServiceError:
             return None
-        return parsed.get("sql")
+        return strip_sql_comments(parsed.get("sql"))
 
     async def summarize_results(
         self,

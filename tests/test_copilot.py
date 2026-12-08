@@ -4,7 +4,12 @@ import unittest
 
 from src.api import normalize_selected_resorts, parse_allowed_resorts, resolve_effective_resorts
 from src.config import Settings
-from src.gemini_service import parse_llm_json, resolve_llm_provider, resolve_openrouter_model
+from src.gemini_service import (
+    parse_llm_json,
+    resolve_llm_provider,
+    resolve_openrouter_model,
+    strip_sql_comments,
+)
 from src.sql_guard import (
     SQLValidationError,
     apply_pii_policy,
@@ -158,6 +163,23 @@ class TestCopilotSqlGuard(unittest.TestCase):
 
     def test_llm_provider_autodetection_and_openrouter_model(self) -> None:
         self.assertEqual(resolve_llm_provider("auto", "sk-or-v1-abc123"), "openrouter")
+
+    def test_strip_sql_comments_preserves_quoted_strings(self) -> None:
+        raw = (
+            "-- comentario inicial\n"
+            "SELECT 'texto -- interno' AS obs, /* bloco */ resort\n"
+            "FROM crm_opera.fato_reserva_consumo -- fim da linha\n"
+            "LIMIT 10"
+        )
+        cleaned = strip_sql_comments(raw)
+        self.assertIsNotNone(cleaned)
+        assert cleaned is not None
+        self.assertIn("'texto -- interno'", cleaned)
+        self.assertNotIn("comentario inicial", cleaned)
+        self.assertNotIn("bloco", cleaned)
+        self.assertNotIn("fim da linha", cleaned)
+        validated = validate_and_enforce_sql(cleaned, max_rows=200)
+        self.assertIn("LIMIT 10", validated)
         self.assertEqual(resolve_llm_provider("auto", "AIzaSyExampleKey"), "gemini")
         self.assertEqual(resolve_llm_provider("openrouter", "AIzaSyExampleKey"), "openrouter")
         self.assertEqual(
