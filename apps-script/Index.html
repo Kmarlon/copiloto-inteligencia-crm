@@ -607,6 +607,136 @@
     .chart-body {
       padding: 14px 16px;
     }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+    }
+    .chart-subcard {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .chart-subhead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .chart-subtitle {
+      font-weight: 600;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chart-style-tag {
+      font-size: 10.5px;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 7px;
+      flex-shrink: 0;
+    }
+    .vbar-wrap {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      gap: 10px;
+      height: 175px;
+      padding: 18px 6px 4px;
+      overflow-x: auto;
+    }
+    .vbar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
+      flex: 1;
+      min-width: 58px;
+      max-width: 110px;
+      height: 100%;
+    }
+    .vbar-val {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .vbar-stick-wrap {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .vbar-stick {
+      width: 34px;
+      max-width: 75%;
+      border-radius: 6px 6px 2px 2px;
+      min-height: 6px;
+      transition: height .35s ease;
+    }
+    .vbar-lbl {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lolli-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .lolli-row {
+      display: grid;
+      grid-template-columns: minmax(90px, 160px) 1fr auto;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .lolli-track {
+      position: relative;
+      height: 14px;
+      display: flex;
+      align-items: center;
+    }
+    .lolli-rail {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--border);
+      border-radius: 2px;
+    }
+    .lolli-stem {
+      position: relative;
+      height: 3px;
+      border-radius: 3px;
+    }
+    .lolli-dot {
+      position: relative;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      margin-left: -5px;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+      flex-shrink: 0;
+    }
     .hbar-list {
       display: flex;
       flex-direction: column;
@@ -2396,6 +2526,32 @@
       };
     }
 
+    const STYLE_LABELS = {
+      hbar: 'Barras',
+      vbar: 'Colunas',
+      donut: 'Pizza',
+      lollipop: 'Lollipop'
+    };
+
+    function pickRandomChartStyles(metricCount, rowCount) {
+      // Escolhe estilos variados/randômicos sem repetir lado a lado
+      const pool = rowCount <= 7
+        ? ['donut', 'vbar', 'hbar', 'lollipop']
+        : ['hbar', 'vbar', 'lollipop'];
+      const shuffled = pool.slice();
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = shuffled[i];
+        shuffled[i] = shuffled[j];
+        shuffled[j] = tmp;
+      }
+      const result = [];
+      for (let k = 0; k < metricCount; k++) {
+        result.push(shuffled[k % shuffled.length]);
+      }
+      return result;
+    }
+
     function buildChartMarkup(idx) {
       const res = historyItems[idx];
       const meta = analyzeChartableData(res);
@@ -2420,44 +2576,53 @@
         `;
       }
 
-      // Caso 2: 2+ linhas com rótulo categórico -> Gráfico interativo (Barras / Rosca)
+      // Caso 2: 2+ linhas com rótulo categórico -> Renderiza TODOS os gráficos (até 4 métricas) na mesma tela com estilos randômicos
       if (!meta.labelCol) return '';
 
+      const metricsToPlot = meta.numericCols.slice(0, 4);
       if (!chartStates[idx]) {
         chartStates[idx] = {
-          metricCol: meta.numericCols[0],
-          mode: res.rows.length <= 5 ? 'donut' : 'bar',
+          styles: pickRandomChartStyles(metricsToPlot.length, res.rows.length),
           hidden: false
         };
       }
       const st = chartStates[idx];
-      const metricSelectHtml = meta.numericCols.length > 1
-        ? `<select class="chart-select" onchange="changeChartMetric(${idx}, this.value)">
-             ${meta.numericCols.map(c => `<option value="${escapeHtml(c)}" ${c === st.metricCol ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
-           </select>`
-        : `<span style="color:var(--fg);font-weight:500;">${escapeHtml(st.metricCol)}</span>`;
+      const titleText = metricsToPlot.length > 1
+        ? `Visualizações simultâneas (${metricsToPlot.length} métricas)`
+        : `Visualização: ${metricsToPlot[0]}`;
+
+      const subcardsHtml = metricsToPlot.map(function(metricCol, mIdx) {
+        const mode = st.styles[mIdx] || 'hbar';
+        const styleName = STYLE_LABELS[mode] || mode;
+        return `
+          <div class="chart-subcard">
+            <div class="chart-subhead">
+              <span class="chart-subtitle" title="${escapeHtml(metricCol)}">${escapeHtml(metricCol)}</span>
+              <span class="chart-style-tag">${escapeHtml(styleName)}</span>
+            </div>
+            ${renderChartInner(res, meta.labelCol, metricCol, mode, mIdx)}
+          </div>
+        `;
+      }).join('');
 
       return `
         <div id="chart-box-${idx}" class="chart-box">
           <div class="chart-bar">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span>Visualização:</span>
-              ${metricSelectHtml}
-            </div>
+            <span style="color:var(--fg);font-weight:500;">${escapeHtml(titleText)}</span>
             <div class="chart-controls">
-              <button class="chart-mode-btn ${st.mode === 'bar' && !st.hidden ? 'active' : ''}" onclick="setChartMode(${idx}, 'bar')">Barras</button>
-              <button class="chart-mode-btn ${st.mode === 'donut' && !st.hidden ? 'active' : ''}" onclick="setChartMode(${idx}, 'donut')">Pizza</button>
-              <button class="chart-mode-btn ${st.hidden ? 'active' : ''}" onclick="toggleChartVisible(${idx})">${st.hidden ? 'Mostrar' : 'Ocultar'}</button>
+              <button type="button" class="chart-mode-btn" onclick="shuffleChartStyles(${idx})" title="Sortear outros estilos de gráfico">↻ Variar estilo</button>
+              <button type="button" class="chart-mode-btn ${st.hidden ? 'active' : ''}" onclick="toggleChartVisible(${idx})">${st.hidden ? 'Mostrar gráficos' : 'Ocultar'}</button>
             </div>
           </div>
           <div id="chart-body-${idx}" class="chart-body ${st.hidden ? 'hidden' : ''}">
-            ${renderChartInner(res, meta.labelCol, st.metricCol, st.mode)}
+            <div class="charts-grid">${subcardsHtml}</div>
           </div>
         </div>
       `;
     }
 
-    function renderChartInner(res, labelCol, metricCol, mode) {
+    function renderChartInner(res, labelCol, metricCol, mode, paletteShift) {
+      const shift = Number(paletteShift || 0) * 2;
       const items = res.rows
         .map(function(r) {
           const v = parseNum(r[metricCol]);
@@ -2473,28 +2638,28 @@
       }
 
       if (mode === 'donut') {
-        const top = items.slice(0, 7);
-        if (items.length > 7) {
-          const rest = items.slice(7).reduce((acc, x) => acc + x.value, 0);
-          top.push({ label: 'Outros (' + (items.length - 7) + ')', value: rest });
+        const top = items.slice(0, 6);
+        if (items.length > 6) {
+          const rest = items.slice(6).reduce((acc, x) => acc + x.value, 0);
+          top.push({ label: 'Outros (' + (items.length - 6) + ')', value: rest });
         }
         const total = top.reduce((acc, x) => acc + x.value, 0) || 1;
-        const radius = 64;
+        const radius = 56;
         const circumference = 2 * Math.PI * radius;
         let offset = 0;
 
         const circles = top.map(function(it, i) {
           const frac = it.value / total;
           const dash = frac * circumference;
-          const color = CHART_PALETTE[i % CHART_PALETTE.length];
-          const seg = `<circle cx="84" cy="84" r="${radius}" fill="transparent" stroke="${color}" stroke-width="22" stroke-dasharray="${dash.toFixed(2)} ${circumference.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 84 84)"/>`;
+          const color = CHART_PALETTE[(i + shift) % CHART_PALETTE.length];
+          const seg = `<circle cx="74" cy="74" r="${radius}" fill="transparent" stroke="${color}" stroke-width="20" stroke-dasharray="${dash.toFixed(2)} ${circumference.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 74 74)"/>`;
           offset += dash;
           return seg;
         }).join('');
 
         const legend = top.map(function(it, i) {
           const pct = ((it.value / total) * 100).toFixed(1).replace('.', ',') + '%';
-          const color = CHART_PALETTE[i % CHART_PALETTE.length];
+          const color = CHART_PALETTE[(i + shift) % CHART_PALETTE.length];
           return `
             <div class="donut-legend-item">
               <div class="donut-legend-left">
@@ -2507,32 +2672,86 @@
         }).join('');
 
         return `
-          <div class="donut-wrap">
-            <svg width="168" height="168" viewBox="0 0 168 168" aria-label="Gráfico de distribuição">
-              <circle cx="84" cy="84" r="${radius}" fill="transparent" stroke="#1a1e26" stroke-width="22"/>
+          <div class="donut-wrap" style="gap:16px;">
+            <svg width="148" height="148" viewBox="0 0 148 148" aria-label="Gráfico de pizza">
+              <circle cx="74" cy="74" r="${radius}" fill="transparent" stroke="#1a1e26" stroke-width="20"/>
               ${circles}
-              <text x="84" y="80" text-anchor="middle" fill="#94a3b8" font-size="10">Total</text>
-              <text x="84" y="96" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">${escapeHtml(formatMetricValue(metricCol, total))}</text>
+              <text x="74" y="70" text-anchor="middle" fill="#94a3b8" font-size="9.5">Total</text>
+              <text x="74" y="85" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">${escapeHtml(formatMetricValue(metricCol, total))}</text>
             </svg>
-            <div class="donut-legend">${legend}</div>
+            <div class="donut-legend" style="min-width:170px;flex:1;">${legend}</div>
           </div>
         `;
       }
 
-      // Barras horizontais (até Top 12)
-      const topBars = items.slice(0, 12);
+      if (mode === 'vbar') {
+        const topCols = items.slice(0, 8);
+        const maxVal = Math.max.apply(null, topCols.map(x => x.value)) || 1;
+        const note = items.length > 8
+          ? `<div style="font-size:11px;color:var(--muted);">Exibindo Top 8 de ${items.length} registros.</div>`
+          : '';
+        return `
+          <div class="vbar-wrap">
+            ${topCols.map(function(it, i) {
+              const pct = Math.max(8, (it.value / maxVal) * 100).toFixed(1);
+              const color = CHART_PALETTE[(i + shift) % CHART_PALETTE.length];
+              return `
+                <div class="vbar-col">
+                  <div class="vbar-val">${formatMetricValue(metricCol, it.value)}</div>
+                  <div class="vbar-stick-wrap">
+                    <div class="vbar-stick" style="height:${pct}%;background:${color};"></div>
+                  </div>
+                  <div class="vbar-lbl" title="${escapeHtml(it.label)}">${escapeHtml(it.label)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          ${note}
+        `;
+      }
+
+      if (mode === 'lollipop') {
+        const topPts = items.slice(0, 10);
+        const maxVal = Math.max.apply(null, topPts.map(x => x.value)) || 1;
+        const note = items.length > 10
+          ? `<div style="font-size:11px;color:var(--muted);margin-top:4px;">Exibindo Top 10 de ${items.length} registros.</div>`
+          : '';
+        return `
+          <div class="lolli-list">
+            ${topPts.map(function(it, i) {
+              const pct = Math.max(5, (it.value / maxVal) * 92).toFixed(1);
+              const color = CHART_PALETTE[(i + shift) % CHART_PALETTE.length];
+              return `
+                <div class="lolli-row">
+                  <div class="hbar-label" title="${escapeHtml(it.label)}">${escapeHtml(it.label)}</div>
+                  <div class="lolli-track">
+                    <div class="lolli-rail"></div>
+                    <div class="lolli-stem" style="width:${pct}%;background:${color};"></div>
+                    <div class="lolli-dot" style="background:${color};"></div>
+                  </div>
+                  <div class="hbar-val">${formatMetricValue(metricCol, it.value)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          ${note}
+        `;
+      }
+
+      // Barras horizontais (até Top 10)
+      const topBars = items.slice(0, 10);
       const maxVal = Math.max.apply(null, topBars.map(x => x.value)) || 1;
-      const note = items.length > 12
-        ? `<div style="font-size:11px;color:var(--muted);margin-top:8px;">Exibindo Top 12 de ${items.length} registros (veja a lista completa na tabela abaixo).</div>`
+      const note = items.length > 10
+        ? `<div style="font-size:11px;color:var(--muted);margin-top:6px;">Exibindo Top 10 de ${items.length} registros (veja todos na tabela abaixo).</div>`
         : '';
 
       return `
         <div class="hbar-list">
           ${topBars.map(function(it, i) {
-            const pct = Math.max(2, (it.value / maxVal) * 100).toFixed(1);
-            const color = CHART_PALETTE[i % CHART_PALETTE.length];
+            const pct = Math.max(3, (it.value / maxVal) * 100).toFixed(1);
+            const color = CHART_PALETTE[(i + shift) % CHART_PALETTE.length];
             return `
-              <div class="hbar-row">
+              <div class="hbar-row" style="grid-template-columns:minmax(90px,160px) 1fr auto;">
                 <div class="hbar-label" title="${escapeHtml(it.label)}">${escapeHtml(it.label)}</div>
                 <div class="hbar-track">
                   <div class="hbar-fill" style="width:${pct}%;background:${color};"></div>
@@ -2552,16 +2771,12 @@
       box.outerHTML = buildChartMarkup(idx);
     }
 
-    function changeChartMetric(idx, metricCol) {
-      if (!chartStates[idx]) return;
-      chartStates[idx].metricCol = metricCol;
-      chartStates[idx].hidden = false;
-      refreshChartBox(idx);
-    }
-
-    function setChartMode(idx, mode) {
-      if (!chartStates[idx]) return;
-      chartStates[idx].mode = mode;
+    function shuffleChartStyles(idx) {
+      const res = historyItems[idx];
+      const meta = analyzeChartableData(res);
+      if (!meta || !chartStates[idx]) return;
+      const count = Math.min(4, meta.numericCols.length);
+      chartStates[idx].styles = pickRandomChartStyles(count, res.rows.length);
       chartStates[idx].hidden = false;
       refreshChartBox(idx);
     }
