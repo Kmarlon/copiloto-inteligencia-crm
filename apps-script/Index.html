@@ -1846,14 +1846,14 @@
           prompt: 'Compare quantidade de reservas e receita de hóspedes do estado do Ceará versus outros estados do Brasil em cada resort'
         },
         {
-          title: 'Persona Demográfica por Resort',
-          sub: 'Faixa etária e sexo em cada unidade',
-          prompt: 'Qual a distribuição de hóspedes por faixa etária e sexo em cada resort?'
+          title: 'Perfil Solo, Casal, Grupo & Família',
+          sub: 'Segmentação por composição de adultos/crianças',
+          prompt: 'Classifique as reservas efetivas em Solo (1 adulto e 0 crianças), Casal (2 adultos e 0 crianças), Grupo Adulto (3+ adultos e 0 crianças) e Família (com crianças), mostrando quantidade de reservas e ticket médio por resort'
         },
         {
-          title: 'Perfil por Estado Civil',
-          sub: 'Casados vs. solteiros por resort e ticket médio',
-          prompt: 'Compare quantidade de hóspedes e ticket médio por estado civil em cada resort'
+          title: 'Fidelização por Canal de Compra',
+          sub: 'Qual canal traz mais hóspedes recorrentes (>2)',
+          prompt: 'Compare por canal_compra a quantidade de reservas efetivas e o percentual de reservas feitas por hóspedes recorrentes (hospede_recorrente_gt2 = Sim)'
         },
         {
           title: 'Família vs. Casal / Adultos',
@@ -1993,9 +1993,9 @@
           prompt: 'Quais os 15 estados brasileiros com maior ticket médio e maior receita total em reservas efetivas na rede Carmel?'
         },
         {
-          title: 'Poder Aquisitivo por Idade',
-          sub: 'Ticket médio e ADR por faixa etária',
-          prompt: 'Compare quantidade de reservas, ticket médio e diária média por faixa etária na rede Carmel nos últimos 12 meses'
+          title: 'ADR por Composição do Quarto',
+          sub: 'Ticket e diária média: Solo, Casal, Família, Grupo',
+          prompt: 'Compare quantidade de reservas, ticket médio e diária média (ADR) por composição (Solo, Casal, Grupo Adulto e Família com crianças) nos últimos 12 meses'
         },
         {
           title: 'Impacto do Upsell no Ticket',
@@ -2075,9 +2075,9 @@
           prompt: 'Quais os itens mais consumidos no Simphony pelos hóspedes recorrentes (>2 check-outs) por resort, com quantidade e valor total?'
         },
         {
-          title: 'Preferências A&B por Faixa Etária',
-          sub: 'O que cada faixa etária mais consome no resort',
-          prompt: 'Qual o valor total consumido no Simphony e os principais itens por faixa etária dos hóspedes?'
+          title: 'Consumo A&B por Estado de Origem',
+          sub: 'Top 10 estados que mais gastam no Simphony',
+          prompt: 'Quais os 10 estados de origem dos hóspedes com maior valor total consumido e maior gasto médio no Simphony?'
         },
         {
           title: 'A&B: Famílias vs. Casais',
@@ -2096,8 +2096,8 @@
         },
         {
           title: 'Perfil de Quem Usa SPA Caudalie',
-          sub: 'Faixa etária, sexo e origem dos clientes de SPA',
-          prompt: 'Qual o perfil demográfico (faixa etária, sexo, estado civil e estado) dos hóspedes que mais utilizaram o SPA por resort?'
+          sub: 'Origem, canal, noites e ticket dos clientes de SPA',
+          prompt: 'Qual o perfil (top estados de origem, canal de compra, permanência média e ticket médio) dos hóspedes que mais utilizaram o SPA por resort?'
         },
         {
           title: 'Sazonalidade do SPA por Mês',
@@ -2111,8 +2111,8 @@
         },
         {
           title: 'Perfil do Aluno de Kitesurf',
-          sub: 'Origem, faixa etária e noites de quem faz Kite',
-          prompt: 'Qual o perfil (estado de origem, faixa etária, permanência média e ticket médio) dos hóspedes que utilizaram a Escola de Kite?'
+          sub: 'Origem, cidade, noites e ticket de quem faz Kite',
+          prompt: 'Qual o perfil (estado de origem, cidade, permanência média e ticket médio) dos hóspedes que utilizaram a Escola de Kite?'
         },
         {
           title: 'Experiências Gastronômicas',
