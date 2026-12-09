@@ -242,6 +242,11 @@ _NON_PII_NAME_COLUMNS = frozenset(
         "nome_experiencia",
         "nome_exibicao",
         "nome_resort",
+        "nome_hotel",
+        "nome_unidade",
+        "nome_canal",
+        "nome_tarifa",
+        "nome_segmento",
     }
 )
 

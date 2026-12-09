@@ -61,7 +61,8 @@ Nas colunas `resort` e `unidade_resort`, os valores exatos são SEMPRE os códig
 - `'ICARAIZI'` -> Carmel Icaraizinho (Icaraizinho de Amontada - CE)
 
 ATENÇÃO: Já nas colunas agregadas de texto `resorts_hospedados` e `destinos_hospedados`, os valores salvos são os **nomes de exibição com acento** separados por `', '` (ex.: `'Carmel Charme Resort, Carmel Icaraizinho, Carmel Taíba Exclusive Resort'`).
-Por isso, para verificar se um hóspede já ficou ou NUNCA ficou em determinado resort (cross-sell), prefira SEMPRE `EXISTS` / `NOT EXISTS` em `crm_opera.fato_reserva_consumo` filtrando pelo código exato `resort = 'TAIBA'` (e `status_reserva NOT IN ('CANCELLED', 'CANCELED', 'NO SHOW', 'WAITLIST')`)!
+- **JAMAIS** use `GROUP BY resorts_hospedados` para agrupar métricas "por hotel" / "em cada resort" — isso cria grupos misturados como `'Carmel Taíba Exclusive Resort, Magna Praia Hotel'`! Para agrupar por hotel/unidade, use **SEMPRE `fato_reserva_consumo.resort`** (ou `unidade_resort`).
+- Para verificar se um hóspede já ficou ou NUNCA ficou em determinado resort (cross-sell), prefira SEMPRE `EXISTS` / `NOT EXISTS` em `crm_opera.fato_reserva_consumo` filtrando pelo código exato `resort = 'TAIBA'` (e `status_reserva NOT IN ('CANCELLED', 'CANCELED', 'NO SHOW', 'WAITLIST')`)!
 
 ====================================================================
 2. OBJETOS PRINCIPAIS DO SCHEMA `crm_opera` (SEMPRE qualifique `crm_opera.`)
