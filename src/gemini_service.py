@@ -94,6 +94,13 @@ def strip_sql_comments(sql: Optional[str]) -> Optional[str]:
             result,
             flags=re.IGNORECASE,
         )
+    # Remove cast inválido `FROM generate_series(...)::date` (PostgreSQL não aceita ::date na cláusula FROM)
+    result = re.sub(
+        r"(\b(?:from|join)\s+generate_series\s*\([^)]*\))\s*::\s*(?:date|timestamp(?:\s+without\s+time\s+zone)?)",
+        r"\1",
+        result,
+        flags=re.IGNORECASE,
+    )
     return result
 
 

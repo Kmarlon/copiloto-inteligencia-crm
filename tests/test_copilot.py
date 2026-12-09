@@ -197,6 +197,18 @@ class TestCopilotSqlGuard(unittest.TestCase):
         validated = validate_and_enforce_sql(cleaned, max_rows=200)
         self.assertIn("FROM calendar c", validated)
 
+    def test_strip_sql_comments_fixes_from_generate_series_cast(self) -> None:
+        raw = (
+            "SELECT cal.dt::date FROM generate_series('2026-11-01'::date, '2026-11-30'::date, '1 day'::interval)::date AS cal(dt) "
+            "LEFT JOIN crm_opera.fato_reserva_consumo f ON cal.dt::date = f.data_checkin LIMIT 30"
+        )
+        cleaned = strip_sql_comments(raw)
+        assert cleaned is not None
+        self.assertNotIn(")::date AS cal", cleaned)
+        self.assertIn(") AS cal(dt)", cleaned)
+        validated = validate_and_enforce_sql(cleaned, max_rows=200)
+        self.assertIn("LIMIT 30", validated)
+
     def test_valid_cte_with_column_list_recursive_and_generate_series(self) -> None:
         sql = """
         WITH dates(dia) AS (
