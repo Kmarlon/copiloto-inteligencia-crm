@@ -19,7 +19,7 @@
     * `default_transaction_read_only = on`, `statement_timeout = 8000ms`
     * `GRANT SELECT` exclusivo em `crm_opera` (sem acesso a `crm_staging`, `crm_copilot` ou `public`)
 * **Provedor LLM (Ambiente de Teste):**
-  * OpenRouter (`COPILOT_LLM_PROVIDER=openrouter`, modelo `google/gemini-2.5-flash-lite`)
+  * OpenRouter (`COPILOT_LLM_PROVIDER=openrouter`, modelo `google/gemini-2.5-flash`)
   * Teste ponta a ponta validado em produção (`POST /v1/chat/ask` → `200 OK`, `1131 ms`, retornando `2018` hóspedes únicos de `crm_opera.dim_hospede_cpf`).
 * **Apresentação Executiva para Diretoria:** `docs/Apresentacao_Diretoria_Carmel_IA_CRM.pdf`
 

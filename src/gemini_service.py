@@ -31,8 +31,8 @@ def resolve_llm_provider(provider_setting: str, api_key: str) -> str:
 
 
 def resolve_openrouter_model(model: str) -> str:
-    """Garante prefixo `google/` para modelos Gemini no OpenRouter (ex.: google/gemini-2.5-flash-lite)."""
-    cleaned = (model or "google/gemini-2.5-flash-lite").strip()
+    """Garante prefixo `google/` para modelos Gemini no OpenRouter (ex.: google/gemini-2.5-flash)."""
+    cleaned = (model or "google/gemini-2.5-flash").strip()
     if "/" not in cleaned and cleaned.lower().startswith("gemini"):
         return f"google/{cleaned}"
     return cleaned
