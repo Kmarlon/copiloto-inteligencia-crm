@@ -137,12 +137,27 @@
       lollipop: 'Lollipop'
     };
 
-    function pickRandomChartStyles(metricCount, rowCount) {
-      // Escolhe estilos variados/randômicos sem repetir lado a lado
-      const pool = rowCount <= 7
-        ? ['donut', 'vbar', 'hbar', 'lollipop']
-        : ['hbar', 'vbar', 'lollipop'];
-      const shuffled = pool.slice();
+    function isMetricSuitableForDonut(metricCol, rows) {
+      const c = String(metricCol || '').toLowerCase();
+      // Nunca usar gráfico de pizza/rosca para médias, diárias (ADR), tickets, taxas ou variações (soma de médias é incorreta)
+      if (/(adr|diaria|diária|ticket|media|média|mediana|permanencia|permanência|antecedencia|antecedência|intervalo|taxa|cancel|ocupac|ocupação|variacao|variação)/.test(c)) {
+        return false;
+      }
+      if (/(pct|perc|percent|%|participa|share|adesao|adesão|proporc)/.test(c)) {
+        const sum = (rows || []).reduce(function(acc, r) {
+          const v = parseNum(r[metricCol]);
+          return acc + (isNaN(v) || v < 0 ? 0 : v);
+        }, 0);
+        return sum >= 95 && sum <= 105;
+      }
+      return true;
+    }
+
+    function pickRandomChartStyles(metricsToPlot, rows) {
+      const rowCount = (rows || []).length;
+      const basePool = ['hbar', 'vbar', 'lollipop'];
+      const fullPool = rowCount <= 7 ? ['donut', 'vbar', 'hbar', 'lollipop'] : basePool;
+      const shuffled = fullPool.slice();
       for (let i = shuffled.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const tmp = shuffled[i];
@@ -150,8 +165,15 @@
         shuffled[j] = tmp;
       }
       const result = [];
-      for (let k = 0; k < metricCount; k++) {
-        result.push(shuffled[k % shuffled.length]);
+      let altCursor = 0;
+      for (let k = 0; k < metricsToPlot.length; k++) {
+        let candidate = shuffled[k % shuffled.length];
+        if (candidate === 'donut' && !isMetricSuitableForDonut(metricsToPlot[k], rows)) {
+          const nonDonut = shuffled.filter(function(s) { return s !== 'donut'; });
+          candidate = nonDonut[altCursor % nonDonut.length] || 'hbar';
+          altCursor++;
+        }
+        result.push(candidate);
       }
       return result;
     }
@@ -186,7 +208,7 @@
       const metricsToPlot = meta.numericCols.slice(0, 4);
       if (!chartStates[idx]) {
         chartStates[idx] = {
-          styles: pickRandomChartStyles(metricsToPlot.length, res.rows.length),
+          styles: pickRandomChartStyles(metricsToPlot, res.rows),
           hidden: false
         };
       }
@@ -407,8 +429,8 @@
       const res = historyItems[idx];
       const meta = analyzeChartableData(res);
       if (!meta || !chartStates[idx]) return;
-      const count = Math.min(4, meta.numericCols.length);
-      chartStates[idx].styles = pickRandomChartStyles(count, res.rows.length);
+      const metricsToPlot = meta.numericCols.slice(0, 4);
+      chartStates[idx].styles = pickRandomChartStyles(metricsToPlot, res.rows);
       chartStates[idx].hidden = false;
       refreshChartBox(idx);
     }

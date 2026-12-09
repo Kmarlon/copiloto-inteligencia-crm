@@ -119,6 +119,27 @@ def run_bootstrap(settings: Settings) -> None:
                 )
         conn.commit()
 
+    # 4. Índices analíticos de leitura em crm_opera (idempotente e tolerante caso tabelas ainda não existam)
+    perf_indexes = [
+        "CREATE INDEX IF NOT EXISTS idx_copilot_fato_res_cpf ON crm_opera.fato_reserva_consumo (cpf_normalizado);",
+        "CREATE INDEX IF NOT EXISTS idx_copilot_fato_res_resort_checkin ON crm_opera.fato_reserva_consumo (resort, data_checkin);",
+        "CREATE INDEX IF NOT EXISTS idx_copilot_fato_res_status ON crm_opera.fato_reserva_consumo (status_reserva);",
+        "CREATE INDEX IF NOT EXISTS idx_copilot_simphony_resort_resv ON crm_opera.fato_consumo_simphony_itens (resort, resv_name_id);",
+        "CREATE INDEX IF NOT EXISTS idx_copilot_simphony_cpf ON crm_opera.fato_consumo_simphony_itens (cpf_normalizado);",
+        "CREATE INDEX IF NOT EXISTS idx_copilot_dim_hospede_pais_uf ON crm_opera.dim_hospede_cpf (pais, estado);",
+    ]
+    try:
+        with psycopg.connect(admin_conninfo, autocommit=True) as idx_conn:
+            with idx_conn.cursor() as idx_cur:
+                for ddl in perf_indexes:
+                    try:
+                        idx_cur.execute(ddl)
+                    except Exception as idx_exc:
+                        logger.warning("Índice opcional não aplicado (%s): %s", ddl.split()[4], idx_exc)
+        logger.info("Índices analíticos de performance em crm_opera verificados/criados.")
+    except Exception as exc:
+        logger.warning("Não foi possível verificar índices analíticos em crm_opera: %s", exc)
+
     logger.info("Bootstrap do Copiloto concluído com sucesso no banco '%s'.", dbname)
 
 
