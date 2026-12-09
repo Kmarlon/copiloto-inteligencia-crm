@@ -182,6 +182,21 @@ class TestCopilotSqlGuard(unittest.TestCase):
         validated = validate_and_enforce_sql(cleaned, max_rows=200)
         self.assertIn("LIMIT 10", validated)
 
+    def test_strip_sql_comments_fixes_recursive_date_interval_cast(self) -> None:
+        raw = (
+            "WITH RECURSIVE calendar AS ("
+            "SELECT '2026-11-01'::date AS dt "
+            "UNION ALL "
+            "SELECT dt + INTERVAL '1 day' FROM calendar WHERE dt < '2026-11-30'::date"
+            ") SELECT c.dt FROM calendar c LEFT JOIN crm_opera.fato_reserva_consumo f "
+            "ON c.dt = f.data_checkin LIMIT 30"
+        )
+        cleaned = strip_sql_comments(raw)
+        assert cleaned is not None
+        self.assertIn("(dt + INTERVAL '1 day')::date", cleaned)
+        validated = validate_and_enforce_sql(cleaned, max_rows=200)
+        self.assertIn("FROM calendar c", validated)
+
     def test_valid_cte_with_column_list_recursive_and_generate_series(self) -> None:
         sql = """
         WITH dates(dia) AS (

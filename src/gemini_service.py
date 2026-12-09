@@ -84,7 +84,17 @@ def strip_sql_comments(sql: Optional[str]) -> Optional[str]:
 
     cleaned = _SQL_COMMENT_OR_QUOTED_RE.sub(_repl, sql)
     lines = [line.rstrip() for line in cleaned.splitlines() if line.strip()]
-    return "\n".join(lines).strip()
+    result = "\n".join(lines).strip()
+    # Corrige armadilha clássica do Postgres em WITH RECURSIVE: `dt + INTERVAL '1 day'` vira timestamp
+    # e falha quando o termo inicial é `::date`. Converte para `(dt + INTERVAL '1 day')::date`.
+    if re.search(r"\bwith\s+recursive\b", result, re.IGNORECASE):
+        result = re.sub(
+            r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\+\s*INTERVAL\s+'1\s+day'(?!\s*::\s*date)",
+            r"(\1 + INTERVAL '1 day')::date",
+            result,
+            flags=re.IGNORECASE,
+        )
+    return result
 
 
 def parse_llm_json(raw: str) -> dict[str, Any]:
