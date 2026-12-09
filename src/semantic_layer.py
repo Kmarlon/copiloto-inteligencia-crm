@@ -138,11 +138,11 @@ G) Consumo detalhado de Alimentos & Bebidas (Simphony POS):
    - Em comparativos geográficos (Ceará × Outros Estados × Internacionais), classifique explicitamente em **4 grupos** na ordem do `CASE WHEN`: (1) `'Internacionais'`, (2) `'Ceará'`, (3) `'Outros Estados do Brasil'` (UF preenchida <> CE), e (4) `'Brasil (UF não informada)'` (para brasileiros/cadastros sem UF não sumirem).
    - **Top N + grupos extras:** quando a pergunta pedir "Top 10 UFs + BR sem UF + Estrangeiros", calcule o `ROW_NUMBER()` / `LIMIT 10` **apenas sobre as UFs** e junte os grupos extras com `UNION ALL` (para o `LIMIT 10` não cortar "BR sem UF" nem "Estrangeiros").
 5. **Divisões seguras (`NULLIF`), ADR correto com nulos e Ordenação sem `NULL` no topo (`DESC NULLS LAST`):**
-   - No PostgreSQL, `ORDER BY coluna DESC` coloca `NULL` em primeiro lugar (`NULLS FIRST`) por padrão! Se houver reservas com `valor_reserva IS NULL`, um `ORDER BY SUM(valor_reserva) DESC LIMIT 50` retornará 50 linhas nulas!
+   - No PostgreSQL, `ORDER BY coluna DESC` coloca `NULL` em primeiro lugar (`NULLS FIRST`) por padrão — **inclusive dentro de funções de janela `RANK() / ROW_NUMBER() / DENSE_RANK() OVER (PARTITION BY ... ORDER BY ... DESC)`**! Se houver canais/hóspedes com `receita_efetiva IS NULL` (ex.: apenas reservas canceladas), eles ocupam o Top 1, 2 e 3 e empurram 100% da receita real para "Outros"!
    - Portanto, **SEMPRE**:
-     a) Use `COALESCE(SUM(valor_reserva), 0)` em somas;
+     a) Use `COALESCE(SUM(valor_reserva), 0)` em somas e filtre `HAVING SUM(...) > 0` (ou `WHERE receita > 0`) **antes** de aplicar `RANK() / ROW_NUMBER()`;
      b) Em rankings por receita/CPF, filtre `valor_reserva IS NOT NULL AND valor_reserva > 0` e `cpf_normalizado IS NOT NULL`;
-     c) Use **`ORDER BY ... DESC NULLS LAST`** em toda ordenação decrescente!
+     c) Use **`ORDER BY ... DESC NULLS LAST`** em **toda** ordenação decrescente, **tanto no `ORDER BY` final quanto dentro de `OVER (PARTITION BY ... ORDER BY ... DESC NULLS LAST)`**!
    - **CRÍTICO — Diária Média (ADR) vs Ticket Médio (muitas reservas têm `valor_reserva IS NULL`):**
      - **Diária Média (ADR)** = `ROUND(SUM(valor_reserva) / NULLIF(SUM(room_nights) FILTER (WHERE valor_reserva IS NOT NULL AND valor_reserva > 0), 0), 2)` — use `FILTER (WHERE valor_reserva IS NOT NULL AND valor_reserva > 0)` no denominador `SUM(room_nights)` para que reservas sem valor não derrubem o ADR artificialmente! E retorne `NULL` (não `0`) quando não houver noites válidas.
      - **Ticket Médio por Reserva** = `ROUND(AVG(valor_reserva) FILTER (WHERE valor_reserva IS NOT NULL AND valor_reserva > 0), 2)`. **JAMAIS** chame `AVG(valor_reserva)` de "diária média" (ADR)!
