@@ -162,6 +162,23 @@ class TestCopilotSqlGuard(unittest.TestCase):
             ],
         )
 
+    def test_sanitize_rows_preserves_numeric_guest_count_metrics(self) -> None:
+        cols = ["dt", "hospedes_inhouse", "hospedes_unicos", "nome_hospede", "cpf"]
+        rows = [
+            {
+                "dt": "2026-11-06",
+                "hospedes_inhouse": 4,
+                "hospedes_unicos": 3,
+                "nome_hospede": "Maria Silva",
+                "cpf": "12345678900",
+            }
+        ]
+        sanitized = sanitize_rows_for_llm(cols, rows)
+        self.assertEqual(
+            sanitized,
+            [{"dt": "2026-11-06", "hospedes_inhouse": 4, "hospedes_unicos": 3}],
+        )
+
     def test_llm_provider_autodetection_and_openrouter_model(self) -> None:
         self.assertEqual(resolve_llm_provider("auto", "sk-or-v1-abc123"), "openrouter")
 

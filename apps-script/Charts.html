@@ -121,7 +121,10 @@
       return labelCols
         .map(function(col) {
           const val = row[col];
-          const txt = (val === null || val === undefined) ? '' : String(val).trim();
+          let txt = (val === null || val === undefined) ? '' : String(val).trim();
+          if (/^\d{4}-\d{2}-\d{2}T00:00:00/.test(txt)) {
+            txt = txt.slice(0, 10);
+          }
           return txt || 'Não informado';
         })
         .join(' • ');

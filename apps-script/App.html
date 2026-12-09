@@ -428,7 +428,11 @@
           return val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
       }
-      return String(val);
+      const strVal = String(val);
+      if (/^\d{4}-\d{2}-\d{2}T00:00:00/.test(strVal)) {
+        return strVal.slice(0, 10);
+      }
+      return strVal;
     }
 
     function formatSqlForDisplay(sql) {

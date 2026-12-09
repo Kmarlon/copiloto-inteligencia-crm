@@ -290,6 +290,29 @@ def apply_pii_policy(
     return visible_cols, filtered_rows, hidden
 
 
+def _is_purely_numeric_metric_column(column_name: str, rows: list[dict[str, Any]]) -> bool:
+    """
+    Identifica colunas de contagem/métrica puramente numéricas (ex.: `hospedes_inhouse`,
+    `hospedes_unicos`, `clientes_ativos`) que não são PII (`cpf`, `email`, `tel`, `documento`).
+    """
+    if is_pii_column(column_name):
+        return False
+    col = _normalize_col_name(column_name)
+    if col in SENSITIVE_FOR_LLM_COLUMNS:
+        return False
+    if any(tok in col for tok in ("cpf", "mail", "tel", "fone", "cel", "documento")):
+        return False
+    has_num = False
+    for r in rows[:30]:
+        val = r.get(column_name)
+        if val is None:
+            continue
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            return False
+        has_num = True
+    return has_num
+
+
 def sanitize_rows_for_llm(
     columns: list[str],
     rows: list[dict[str, Any]],
@@ -299,8 +322,13 @@ def sanitize_rows_for_llm(
     Zero-PII no Gemini: remove colunas pessoais (mesmo com aliases em português como
     'Nome do Hóspede', 'E-mail do Cliente', 'CPF Formatado') e mascara qualquer padrão
     de CPF ou e-mail residual antes de enviar a amostra ao modelo de IA.
+    Preserva colunas puramente numéricas de contagem (ex.: `hospedes_inhouse`, `hospedes_unicos`).
     """
-    safe_cols = [c for c in columns if not _is_sensitive_column_for_llm(c)]
+    safe_cols = [
+        c
+        for c in columns
+        if (not _is_sensitive_column_for_llm(c)) or _is_purely_numeric_metric_column(c, rows)
+    ]
     if not safe_cols:
         return [{"total_registros_encontrados": len(rows)}]
 
