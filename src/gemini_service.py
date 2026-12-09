@@ -109,6 +109,7 @@ def parse_llm_json(raw: str) -> dict[str, Any]:
     Faz parsing tolerante do JSON retornado pela LLM:
     - Aceita quebras de linha literais dentro de strings SQL (`strict=False`).
     - Extrai o objeto `{...}` caso a LLM inclua texto antes/depois do JSON.
+    - Recupera `"sql"` via regex caso a LLM inclua aspas duplas não escapadas em aliases SQL.
     - Fallback seguro caso a LLM retorne diretamente um SELECT/WITH sem wrapper JSON.
     """
     cleaned = _strip_json_fences(raw)
@@ -130,11 +131,44 @@ def parse_llm_json(raw: str) -> dict[str, Any]:
         except json.JSONDecodeError:
             pass
 
+    # Fallback para JSON quebrado por aspas duplas não escapadas dentro de "sql": "SELECT ... AS "Dia" ..."
+    sql_match = re.search(
+        r'"sql"\s*:\s*"([\s\S]+?)"\s*,\s*"(?:explanation|reason)"\s*:',
+        cleaned,
+    )
+    if sql_match:
+        raw_sql = (
+            sql_match.group(1)
+            .replace('\\"', '"')
+            .replace("\\n", "\n")
+            .replace("\\t", "\t")
+            .replace("\\\\", "\\")
+            .strip()
+        )
+        if raw_sql.lstrip().upper().startswith(("SELECT ", "WITH ")):
+            return {"sql": raw_sql, "explanation": None, "reason": None}
+
     upper_head = cleaned.lstrip().upper()
     if upper_head.startswith("SELECT ") or upper_head.startswith("WITH "):
         return {"sql": cleaned, "explanation": None, "reason": None}
 
     raise GeminiServiceError("Não foi possível interpretar o SQL gerado pela IA.")
+
+
+GEMINI_SQL_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "sql": {"type": "STRING", "nullable": True},
+        "explanation": {"type": "STRING", "nullable": True},
+        "reason": {"type": "STRING", "nullable": True},
+    },
+    "required": ["sql", "explanation", "reason"],
+}
+
+
+def _supports_thinking_config(model_name: str) -> bool:
+    m = (model_name or "").lower()
+    return "2.5" in m or "gemini-3" in m
 
 
 class GeminiService:
@@ -158,16 +192,23 @@ class GeminiService:
         system_instruction: str,
         user_prompt: str,
         json_mode: bool = False,
+        sql_schema: bool = False,
         temperature: float = 0.1,
+        max_output_tokens: int = 8192,
+        thinking_budget: Optional[int] = 1024,
     ) -> str:
         url = f"{GEMINI_API_BASE}/{self.model}:generateContent"
 
         generation_config: dict[str, Any] = {
             "temperature": temperature,
-            "maxOutputTokens": 2048,
+            "maxOutputTokens": max_output_tokens,
         }
         if json_mode:
             generation_config["responseMimeType"] = "application/json"
+            if sql_schema:
+                generation_config["responseSchema"] = GEMINI_SQL_RESPONSE_SCHEMA
+        if thinking_budget is not None and _supports_thinking_config(self.model):
+            generation_config["thinkingConfig"] = {"thinkingBudget": thinking_budget}
 
         payload = {
             "system_instruction": {"parts": [{"text": system_instruction}]},
@@ -175,12 +216,22 @@ class GeminiService:
             "generationConfig": generation_config,
         }
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=45.0) as client:
             resp = await client.post(
                 url,
                 params={"key": self.api_key},
                 json=payload,
             )
+            # Fallback seguro caso o modelo específico rejeite thinkingConfig/responseSchema (HTTP 400)
+            if resp.status_code == 400 and ("thinkingConfig" in generation_config or "responseSchema" in generation_config):
+                logger.warning("Gemini HTTP 400 com thinkingConfig/responseSchema; refazendo chamada limpa: %s", resp.text[:250])
+                generation_config.pop("thinkingConfig", None)
+                generation_config.pop("responseSchema", None)
+                resp = await client.post(
+                    url,
+                    params={"key": self.api_key},
+                    json=payload,
+                )
 
         if resp.status_code >= 400:
             logger.error("Erro Gemini API (%s): %s", resp.status_code, resp.text[:400])
@@ -191,10 +242,18 @@ class GeminiService:
         if not candidates:
             raise GeminiServiceError("Gemini não retornou candidatos de resposta.")
 
+        finish_reason = candidates[0].get("finishReason")
+        if finish_reason and finish_reason != "STOP":
+            logger.warning("Gemini finishReason=%s (model=%s)", finish_reason, self.model)
+
         parts = (candidates[0].get("content") or {}).get("parts") or []
-        text = "".join(str(p.get("text", "")) for p in parts).strip()
+        text = "".join(
+            str(p.get("text", ""))
+            for p in parts
+            if not p.get("thought", False)
+        ).strip()
         if not text:
-            raise GeminiServiceError("Resposta vazia retornada pelo Gemini.")
+            raise GeminiServiceError(f"Resposta vazia retornada pelo Gemini (finishReason={finish_reason}).")
         return text
 
     async def _generate_openrouter(
@@ -203,7 +262,10 @@ class GeminiService:
         system_instruction: str,
         user_prompt: str,
         json_mode: bool = False,
+        sql_schema: bool = False,
         temperature: float = 0.1,
+        max_output_tokens: int = 8192,
+        thinking_budget: Optional[int] = 1024,
     ) -> str:
         url = f"{self.openrouter_base_url}/chat/completions"
         model_id = resolve_openrouter_model(self.model)
@@ -215,10 +277,15 @@ class GeminiService:
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": temperature,
-            "max_tokens": 2048,
+            "max_tokens": max_output_tokens,
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if thinking_budget is not None and _supports_thinking_config(model_id):
+            if thinking_budget <= 0:
+                payload["reasoning"] = {"max_tokens": 0, "exclude": True}
+            else:
+                payload["reasoning"] = {"max_tokens": thinking_budget, "exclude": True}
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -227,9 +294,13 @@ class GeminiService:
         }
 
         resp: Optional[httpx.Response] = None
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=45.0) as client:
             for attempt in range(3):
                 resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code == 400 and "reasoning" in payload:
+                    logger.warning("OpenRouter HTTP 400 com campo reasoning; removendo e retentando.")
+                    payload.pop("reasoning", None)
+                    resp = await client.post(url, headers=headers, json=payload)
                 if resp.status_code not in {429, 502, 503, 504} or attempt == 2:
                     break
                 wait_sec = 1.5 * (attempt + 1)
@@ -255,6 +326,10 @@ class GeminiService:
         if not choices:
             raise GeminiServiceError("OpenRouter não retornou escolhas de resposta.")
 
+        finish_reason = choices[0].get("finish_reason") or choices[0].get("native_finish_reason")
+        if finish_reason and str(finish_reason).lower() not in {"stop", "end_turn"}:
+            logger.warning("OpenRouter finish_reason=%s (model=%s)", finish_reason, model_id)
+
         content = (choices[0].get("message") or {}).get("content")
         if isinstance(content, list):
             text = "".join(str(p.get("text", "")) for p in content if isinstance(p, dict)).strip()
@@ -262,7 +337,7 @@ class GeminiService:
             text = str(content or "").strip()
 
         if not text:
-            raise GeminiServiceError("Resposta vazia retornada pelo OpenRouter.")
+            raise GeminiServiceError(f"Resposta vazia retornada pelo OpenRouter (finish_reason={finish_reason}).")
         return text
 
     async def _generate(
@@ -271,7 +346,10 @@ class GeminiService:
         system_instruction: str,
         user_prompt: str,
         json_mode: bool = False,
+        sql_schema: bool = False,
         temperature: float = 0.1,
+        max_output_tokens: int = 8192,
+        thinking_budget: Optional[int] = 1024,
     ) -> str:
         self._ensure_configured()
         if self.provider == "openrouter":
@@ -279,13 +357,19 @@ class GeminiService:
                 system_instruction=system_instruction,
                 user_prompt=user_prompt,
                 json_mode=json_mode,
+                sql_schema=sql_schema,
                 temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                thinking_budget=thinking_budget,
             )
         return await self._generate_gemini(
             system_instruction=system_instruction,
             user_prompt=user_prompt,
             json_mode=json_mode,
+            sql_schema=sql_schema,
             temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            thinking_budget=thinking_budget,
         )
 
     async def question_to_sql(
@@ -306,17 +390,39 @@ class GeminiService:
                 f"`crm_opera.fato_reserva_consumo` com `resort IN ({quoted})`)."
             )
 
+        user_prompt_str = "\n".join(prompt_parts)
         raw = await self._generate(
             system_instruction=SEMANTIC_SCHEMA_PROMPT,
-            user_prompt="\n".join(prompt_parts),
+            user_prompt=user_prompt_str,
             json_mode=True,
+            sql_schema=True,
             temperature=0.0,
+            max_output_tokens=8192,
+            thinking_budget=1024,
         )
         try:
             parsed = parse_llm_json(raw)
         except GeminiServiceError:
-            logger.warning("LLM devolveu JSON inválido no Text-to-SQL: %s", raw[:400])
-            raise
+            logger.warning(
+                "LLM devolveu JSON inválido na 1ª tentativa (len=%d, head=%r, tail=%r); retentando sem thinking...",
+                len(raw),
+                raw[:220],
+                raw[-220:],
+            )
+            raw_retry = await self._generate(
+                system_instruction=SEMANTIC_SCHEMA_PROMPT,
+                user_prompt=(
+                    user_prompt_str
+                    + "\n\nIMPORTANTE: Retorne ESTRITAMENTE um objeto JSON válido com chaves "
+                    '{"sql": "...", "explanation": "...", "reason": null} e use apenas aliases snake_case sem aspas duplas.'
+                ),
+                json_mode=True,
+                sql_schema=True,
+                temperature=0.0,
+                max_output_tokens=8192,
+                thinking_budget=0,
+            )
+            parsed = parse_llm_json(raw_retry)
 
         return {
             "sql": strip_sql_comments(parsed.get("sql")),
@@ -353,7 +459,10 @@ class GeminiService:
             system_instruction=SEMANTIC_SCHEMA_PROMPT,
             user_prompt=prompt,
             json_mode=True,
+            sql_schema=True,
             temperature=0.0,
+            max_output_tokens=8192,
+            thinking_budget=1024,
         )
         try:
             parsed = parse_llm_json(raw)
@@ -394,6 +503,8 @@ class GeminiService:
             user_prompt=user_prompt,
             json_mode=False,
             temperature=0.2,
+            max_output_tokens=1024,
+            thinking_budget=0,
         )
         if has_write_intent(question) and "somente leitura" not in summary.lower():
             return READONLY_DISCLAIMER + summary

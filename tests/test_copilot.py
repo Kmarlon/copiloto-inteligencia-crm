@@ -5,6 +5,7 @@ import unittest
 from src.api import normalize_selected_resorts, parse_allowed_resorts, resolve_effective_resorts
 from src.config import Settings
 from src.gemini_service import (
+    _supports_thinking_config,
     has_write_intent,
     parse_llm_json,
     resolve_llm_provider,
@@ -252,6 +253,22 @@ class TestCopilotSqlGuard(unittest.TestCase):
         self.assertTrue(has_write_intent("Crie uma tabela temporária para simular os resultados"))
         self.assertTrue(has_write_intent("Atualize o valor_reserva dos registros nulos"))
         self.assertFalse(has_write_intent("Mostre a taxa de cancelamento por resort em 2026"))
+
+    def test_parse_llm_json_recovers_unescaped_quotes_in_sql(self) -> None:
+        broken = (
+            '{"sql": "SELECT resort, COUNT(*) AS "Total Reservas" '
+            'FROM crm_opera.fato_reserva_consumo GROUP BY 1 LIMIT 7", '
+            '"explanation": "Contagem por resort", "reason": null}'
+        )
+        parsed = parse_llm_json(broken)
+        self.assertIsNotNone(parsed.get("sql"))
+        validated = validate_and_enforce_sql(str(parsed["sql"]), max_rows=200)
+        self.assertIn('"Total Reservas"', validated)
+
+    def test_supports_thinking_config_detection(self) -> None:
+        self.assertTrue(_supports_thinking_config("gemini-2.5-flash"))
+        self.assertTrue(_supports_thinking_config("google/gemini-2.5-flash-lite"))
+        self.assertFalse(_supports_thinking_config("gemini-2.0-flash"))
         self.assertEqual(resolve_llm_provider("auto", "AIzaSyExampleKey"), "gemini")
         self.assertEqual(resolve_llm_provider("openrouter", "AIzaSyExampleKey"), "openrouter")
         self.assertEqual(
