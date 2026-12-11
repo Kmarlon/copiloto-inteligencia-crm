@@ -285,7 +285,8 @@
             value: isNaN(v) ? 0 : Math.max(0, v)
           };
         })
-        .filter(function(it) { return it.value > 0; });
+        .filter(function(it) { return it.value > 0; })
+        .sort(function(a, b) { return b.value - a.value; });
 
       if (items.length === 0) {
         return '<div style="font-size:12px;color:var(--muted);">Sem valores numéricos positivos para plotar nesta métrica.</div>';
