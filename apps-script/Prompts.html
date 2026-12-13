@@ -368,9 +368,17 @@
       ]
     };
 
+    let chipsExpandedAll = false;
+
+    function getInitialChipLimit() {
+      return window.innerWidth <= 640 ? 4 : 6;
+    }
+
     function renderPromptChips() {
       const container = document.getElementById('chipsContainer');
       const searchInput = document.getElementById('chipsSearch');
+      const expandWrap = document.getElementById('chipsExpandWrap');
+      const expandBtn = document.getElementById('chipsExpandBtn');
       const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
       const items = PROMPT_GROUPS[activePromptTab] || [];
       const filtered = items
@@ -383,34 +391,74 @@
 
       if (filtered.length === 0) {
         container.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 2px;">Nenhuma sugestão encontrada para "' + escapeHtml(query) + '".</div>';
+        if (expandWrap) expandWrap.classList.add('hidden');
         return;
       }
 
-      container.innerHTML = filtered.map(function(entry) {
+      const limit = getInitialChipLimit();
+      const showAll = Boolean(query) || chipsExpandedAll || filtered.length <= limit;
+      const visible = showAll ? filtered : filtered.slice(0, limit);
+
+      container.innerHTML = visible.map(function(entry) {
         return `<button class="chip" onclick="sendGroupPreset('${activePromptTab}', ${entry.idx})"><strong>${escapeHtml(entry.item.title)}</strong><span>${escapeHtml(entry.item.sub)}</span></button>`;
       }).join('');
+
+      if (expandWrap && expandBtn) {
+        const shouldHideExpand = chipsCollapsed || Boolean(query) || filtered.length <= limit;
+        expandWrap.classList.toggle('hidden', shouldHideExpand);
+        if (!shouldHideExpand) {
+          expandBtn.textContent = chipsExpandedAll
+            ? 'Mostrar menos ▴'
+            : ('Ver todas as ' + filtered.length + ' sugestões ▾');
+        }
+      }
+    }
+
+    function toggleExpandPromptChips() {
+      chipsExpandedAll = !chipsExpandedAll;
+      renderPromptChips();
     }
 
     function switchPromptTab(tabKey) {
       activePromptTab = tabKey;
+      chipsExpandedAll = false;
       document.getElementById('tab-marketing').classList.toggle('active', tabKey === 'marketing');
       document.getElementById('tab-comercial').classList.toggle('active', tabKey === 'comercial');
       document.getElementById('tab-experiencias').classList.toggle('active', tabKey === 'experiencias');
       if (chipsCollapsed) {
-        toggleChipsGrid();
+        setChipsCollapsed(false);
       }
       renderPromptChips();
     }
 
     function setChipsCollapsed(collapsed) {
       chipsCollapsed = Boolean(collapsed);
+      const section = document.getElementById('chipsSection');
       const container = document.getElementById('chipsContainer');
+      const expandWrap = document.getElementById('chipsExpandWrap');
       const toggleBtn = document.getElementById('toggleChipsBtn');
+      const welcomeHero = document.getElementById('welcomeHero');
+      const thread = document.getElementById('thread');
+      const hasMessages = thread && thread.children.length > 0;
+
+      if (section) {
+        section.classList.toggle('is-collapsed', chipsCollapsed);
+      }
       if (container) {
         container.classList.toggle('hidden', chipsCollapsed);
       }
+      if (expandWrap) {
+        if (chipsCollapsed) {
+          expandWrap.classList.add('hidden');
+        } else {
+          renderPromptChips();
+        }
+      }
       if (toggleBtn) {
         toggleBtn.textContent = chipsCollapsed ? 'Mostrar sugestões' : 'Ocultar sugestões';
+      }
+      if (welcomeHero) {
+        welcomeHero.classList.toggle('hidden', chipsCollapsed || hasMessages);
       }
     }
 

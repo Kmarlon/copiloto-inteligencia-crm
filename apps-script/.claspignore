@@ -1,0 +1,5 @@
+# Ignora arquivos que não devem subir para o projeto do Google Apps Script
+**/**
+!Code.gs
+!*.html
+!appsscript.json

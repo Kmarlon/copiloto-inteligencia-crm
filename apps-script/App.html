@@ -53,20 +53,99 @@
       });
     }
 
+    function isMobileViewport() {
+      return window.innerWidth <= 860;
+    }
+
+    function syncSidebarBackdrop() {
+      const sb = document.getElementById('historySidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      if (!sb || !backdrop) return;
+      const shouldShow = isMobileViewport() && !sb.classList.contains('hidden') && !sb.classList.contains('collapsed');
+      backdrop.classList.toggle('hidden', !shouldShow);
+    }
+
+    function closeSidebar() {
+      const sb = document.getElementById('historySidebar');
+      if (sb) sb.classList.add('collapsed');
+      syncSidebarBackdrop();
+    }
+
     function toggleSidebar() {
       const sb = document.getElementById('historySidebar');
-      if (sb) sb.classList.toggle('collapsed');
+      if (!sb) return;
+      sb.classList.toggle('collapsed');
+      syncSidebarBackdrop();
+    }
+
+    function toggleMobileProfilePopover(evt) {
+      if (evt) evt.stopPropagation();
+      const pop = document.getElementById('mobileProfilePopover');
+      if (pop) pop.classList.toggle('hidden');
+    }
+
+    function closeMobileProfilePopover() {
+      const pop = document.getElementById('mobileProfilePopover');
+      if (pop) pop.classList.add('hidden');
+    }
+
+    function getUserInitials(nameOrEmail) {
+      const raw = String(nameOrEmail || '').trim();
+      if (!raw) return 'CI';
+      const base = raw.indexOf('@') !== -1 ? raw.split('@')[0] : raw;
+      const parts = base.split(/[\s._-]+/).filter(Boolean);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      }
+      return base.slice(0, 2).toUpperCase();
+    }
+
+    function getFirstDisplayName(access) {
+      const rawName = (access && access.nome) ? String(access.nome).trim() : '';
+      if (rawName) return rawName.split(/\s+/)[0];
+      const email = (access && access.email) ? String(access.email).trim() : '';
+      if (email.indexOf('@') !== -1) {
+        const first = email.split('@')[0].split(/[._-]+/)[0] || '';
+        if (first) return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+      }
+      return '';
+    }
+
+    function autoGrowComposer(el) {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 112) + 'px';
+    }
+
+    function handleComposerKeydown(evt) {
+      if (evt.key === 'Enter' && !evt.shiftKey) {
+        evt.preventDefault();
+        const form = document.getElementById('askForm');
+        if (form) {
+          if (typeof form.requestSubmit === 'function') {
+            form.requestSubmit();
+          } else {
+            handleSubmit(evt);
+          }
+        }
+      }
     }
 
     function startNewChat() {
       activeHistoryId = null;
       document.getElementById('thread').innerHTML = '';
+      if (typeof chipsExpandedAll !== 'undefined') {
+        chipsExpandedAll = false;
+      }
       if (typeof setChipsCollapsed === 'function') {
         setChipsCollapsed(false);
       }
+      if (isMobileViewport()) {
+        closeSidebar();
+      }
       renderSidebarHistory();
       const input = document.getElementById('questionInput');
-      if (input) input.focus();
+      if (input && !isMobileViewport()) input.focus();
     }
 
     function loadChatHistoryList() {
@@ -138,9 +217,8 @@
       const thread = document.getElementById('thread');
       thread.innerHTML = '<div class="loader-card"><span class="pulse"></span><span>Carregando consulta salva do histórico...</span></div>';
 
-      if (window.innerWidth <= 860) {
-        const sb = document.getElementById('historySidebar');
-        if (sb) sb.classList.add('collapsed');
+      if (isMobileViewport()) {
+        closeSidebar();
       }
 
       google.script.run
@@ -235,17 +313,39 @@
           renderResortButtons();
 
           const piiPill = document.getElementById('piiPill');
-          if (access.pode_ver_pii) {
-            piiPill.innerHTML = 'Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • CPF/E-mail liberados';
-          } else {
-            piiPill.innerHTML = '<span style="color:var(--warn);">Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • Dados PII ocultados (LGPD)</span>';
+          const piiTextHtml = access.pode_ver_pii
+            ? 'Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • CPF/E-mail liberados'
+            : '<span style="color:var(--warn);">Perfil: <strong>' + escapeHtml(areaLabel) + '</strong> • Dados PII ocultados (LGPD)</span>';
+          piiPill.innerHTML = piiTextHtml;
+
+          const mobileUserBtn = document.getElementById('mobileUserBtn');
+          if (mobileUserBtn) {
+            mobileUserBtn.textContent = getUserInitials(access.nome || access.email);
+            mobileUserBtn.classList.remove('hidden');
+          }
+          const mobileEmailEl = document.getElementById('mobileProfileEmail');
+          if (mobileEmailEl) {
+            mobileEmailEl.textContent = access.email + (access.is_admin ? ' (Admin)' : '');
+          }
+          const mobilePiiEl = document.getElementById('mobileProfilePii');
+          if (mobilePiiEl) {
+            mobilePiiEl.innerHTML = piiTextHtml;
+          }
+          const welcomeTitleEl = document.getElementById('welcomeTitle');
+          if (welcomeTitleEl) {
+            const firstName = getFirstDisplayName(access);
+            welcomeTitleEl.textContent = firstName
+              ? ('Olá, ' + firstName + ' — o que vamos analisar hoje?')
+              : 'Olá — o que vamos analisar hoje?';
           }
 
           document.getElementById('appView').classList.remove('hidden');
           document.getElementById('historySidebar').classList.remove('hidden');
           document.getElementById('sidebarToggleBtn').classList.remove('hidden');
-          if (window.innerWidth <= 860) {
-            document.getElementById('historySidebar').classList.add('collapsed');
+          if (isMobileViewport()) {
+            closeSidebar();
+          } else {
+            syncSidebarBackdrop();
           }
           renderPromptChips();
           loadChatHistoryList();
@@ -258,7 +358,11 @@
     }
 
     function sendPreset(text) {
-      document.getElementById('questionInput').value = '';
+      const input = document.getElementById('questionInput');
+      if (input) {
+        input.value = '';
+        autoGrowComposer(input);
+      }
       submitQuestion(text);
     }
 
@@ -268,6 +372,7 @@
       const q = input.value.trim();
       if (!q) return;
       input.value = '';
+      autoGrowComposer(input);
       submitQuestion(q);
     }
 
@@ -332,6 +437,14 @@
         openHistoryMenuId = null;
         renderSidebarHistory();
       }
+      closeMobileProfilePopover();
+    });
+
+    window.addEventListener('resize', function() {
+      syncSidebarBackdrop();
+      if (typeof renderPromptChips === 'function' && !chipsCollapsed) {
+        renderPromptChips();
+      }
     });
 
     function toggleHistoryMenu(evt, id) {
@@ -345,9 +458,8 @@
       openHistoryMenuId = null;
       const item = savedHistoryList.find(function(x) { return x.id === id; });
       renderSidebarHistory();
-      if (window.innerWidth <= 860) {
-        const sb = document.getElementById('historySidebar');
-        if (sb) sb.classList.add('collapsed');
+      if (isMobileViewport()) {
+        closeSidebar();
       }
       rerunSavedHistory(id, item && item.pergunta ? item.pergunta : 'Consulta salva');
     }

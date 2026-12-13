@@ -1,0 +1,73 @@
+name: Auto-Deploy Frontend (Google Apps Script)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps-script/**"
+      - ".github/workflows/deploy-apps-script.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy-apps-script:
+    name: Push & Deploy via clasp
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required GitHub Secrets
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$APPS_SCRIPT_ID" ]; then
+            echo "::error::Configure os Secrets CLASPRC_JSON e APPS_SCRIPT_ID em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install clasp
+        run: npm install -g @google/clasp@2.4.2
+
+      - name: Configure clasp credentials and project
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+          cat <<EOF > apps-script/.clasp.json
+          {
+            "scriptId": "$APPS_SCRIPT_ID",
+            "rootDir": "."
+          }
+          EOF
+
+      - name: Push files to Google Apps Script
+        working-directory: apps-script
+        run: clasp push --force
+
+      - name: Update active Web App deployment (keeps same URL)
+        working-directory: apps-script
+        env:
+          APPS_SCRIPT_DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          if [ -n "$APPS_SCRIPT_DEPLOYMENT_ID" ]; then
+            clasp deploy \
+              --deploymentId "$APPS_SCRIPT_DEPLOYMENT_ID" \
+              --description "Auto-deploy GitHub ($SHORT_SHA)"
+          else
+            echo "::notice::APPS_SCRIPT_DEPLOYMENT_ID não configurado. Os arquivos foram enviados (clasp push), mas a implantação Web App ativa não foi atualizada automaticamente."
+          fi
+
+      - name: Cleanup credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json" apps-script/.clasp.json

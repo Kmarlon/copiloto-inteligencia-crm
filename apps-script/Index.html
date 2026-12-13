@@ -10,39 +10,57 @@
   <header>
     <div class="header-inner">
       <div class="header-left">
-        <button id="sidebarToggleBtn" type="button" class="sidebar-toggle-btn hidden" onclick="toggleSidebar()" title="Mostrar/ocultar histórico lateral">
-          ☰ Histórico
+        <button id="sidebarToggleBtn" type="button" class="sidebar-toggle-btn hidden" onclick="toggleSidebar()" title="Mostrar/ocultar histórico lateral" aria-label="Abrir histórico">
+          <span class="sidebar-toggle-icon">☰</span>
+          <span class="sidebar-toggle-label">Histórico</span>
         </button>
       </div>
       <div class="header-center">
         <div class="brand">
           <div class="logo">CI</div>
-          <div>
+          <div class="brand-text">
             <div class="brand-title-row">
-              <h1>Carmel Inteligência CRM</h1>
-              <span class="pill">
+              <h1><span class="brand-full-title">Carmel Inteligência CRM</span><span class="brand-short-title">Carmel CRM</span></h1>
+              <span class="pill desktop-only-pill">
                 <span class="dot"></span>
                 crm_opera • Read-only
               </span>
             </div>
-            <p>Assistente Gemini conectado à base analítica OHIP &amp; Simphony</p>
+            <p class="brand-subtitle">Assistente Gemini conectado à base analítica OHIP &amp; Simphony</p>
+            <span class="mobile-status-sub"><span class="dot"></span>Read-only</span>
           </div>
         </div>
       </div>
-      <div class="header-right" style="gap:8px;">
-        <button id="adminOpenBtn" type="button" class="admin-open-btn hidden" onclick="openAdminModal()">
-          ⚙ Admin
+      <div class="header-right">
+        <button id="adminOpenBtn" type="button" class="admin-open-btn hidden" onclick="openAdminModal()" title="Painel Admin">
+          <span class="admin-btn-icon">⚙</span>
+          <span class="admin-btn-label">Admin</span>
         </button>
-        <div id="userBadge" class="pill pill-muted">
+        <div id="userBadge" class="pill pill-muted desktop-user-badge">
           <span class="dot"></span>
           <span>Verificando conta Google Workspace...</span>
+        </div>
+        <div class="mobile-user-wrap">
+          <button id="mobileUserBtn" type="button" class="mobile-avatar-btn hidden" onclick="toggleMobileProfilePopover(event)" title="Ver perfil e permissões" aria-label="Perfil do usuário">
+            --
+          </button>
+          <div id="mobileProfilePopover" class="mobile-profile-popover hidden" onclick="event.stopPropagation()">
+            <div id="mobileProfileEmail" class="mobile-profile-email"></div>
+            <div id="mobileProfilePii" class="mobile-profile-meta"></div>
+            <div class="mobile-profile-db"><span class="dot"></span>Base: crm_opera • Read-only</div>
+          </div>
         </div>
       </div>
     </div>
   </header>
 
   <div class="app-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden" onclick="closeSidebar()"></div>
     <aside id="historySidebar" class="sidebar hidden">
+      <div class="sidebar-mobile-head">
+        <span>Histórico de Consultas</span>
+        <button type="button" class="sidebar-close-btn" onclick="closeSidebar()" aria-label="Fechar histórico">✕</button>
+      </div>
       <div class="sidebar-top">
         <button type="button" class="new-chat-btn" onclick="startNewChat()">+ Nova consulta</button>
         <input id="historySearch" class="sidebar-search" type="text" placeholder="Buscar no histórico..." oninput="renderSidebarHistory()" />
@@ -68,7 +86,7 @@
     <section id="appView" class="hidden" style="display:flex;flex-direction:column;gap:14px;flex:1;">
       <div class="context-bar">
         <div class="units-row" id="unitsRow">
-          <span style="color:var(--muted);">Bases ativas (clique para filtrar):</span>
+          <span class="units-label">Bases ativas (clique para filtrar):</span>
           <button type="button" class="unit-btn active" data-resort="MAGNA" onclick="toggleResort('MAGNA')"><span class="unit-dot"></span>MAGNA</button>
           <button type="button" class="unit-btn active" data-resort="CUMBUCO" onclick="toggleResort('CUMBUCO')"><span class="unit-dot"></span>CUMBUCO</button>
           <button type="button" class="unit-btn active" data-resort="CHARME" onclick="toggleResort('CHARME')"><span class="unit-dot"></span>CHARME</button>
@@ -76,10 +94,15 @@
           <button type="button" class="unit-btn active" data-resort="ICARAIZI" onclick="toggleResort('ICARAIZI')"><span class="unit-dot"></span>ICARAIZI</button>
           <button id="unitResetBtn" type="button" class="unit-reset-btn" onclick="selectAllResorts()">Todas</button>
         </div>
-        <div id="piiPill" class="pill"></div>
+        <div id="piiPill" class="pill desktop-pii-pill"></div>
       </div>
 
-      <div class="chips-section">
+      <div id="welcomeHero" class="welcome-hero">
+        <h2 id="welcomeTitle">Olá — o que vamos analisar hoje?</h2>
+        <p>Escolha uma análise pronta abaixo ou pergunte livremente sobre hóspedes, reservas, recorrência, SPA, Kite e A&amp;B.</p>
+      </div>
+
+      <div id="chipsSection" class="chips-section">
         <div class="chips-header">
           <div class="tabs">
             <button id="tab-marketing" class="tab-btn active" onclick="switchPromptTab('marketing')">Marketing &amp; CRM (24)</button>
@@ -92,18 +115,26 @@
           </div>
         </div>
         <div id="chipsContainer" class="chips"></div>
+        <div id="chipsExpandWrap" class="chips-expand-wrap hidden">
+          <button id="chipsExpandBtn" type="button" class="chips-expand-btn" onclick="toggleExpandPromptChips()">
+            Ver todas as 24 sugestões ▾
+          </button>
+        </div>
       </div>
 
       <div id="thread" class="thread"></div>
 
       <div class="composer">
         <form id="askForm" onsubmit="handleSubmit(event)">
-          <input id="questionInput" type="text" placeholder="Pergunte sobre hóspedes, reservas, recorrência, SPA, Kite ou preferências de A&amp;B..." autocomplete="off" />
-          <button id="submitBtn" type="submit" class="btn btn-primary">Consultar</button>
+          <textarea id="questionInput" rows="1" placeholder="Pergunte sobre hóspedes, reservas, recorrência, SPA, Kite ou preferências de A&amp;B..." autocomplete="off" oninput="autoGrowComposer(this)" onkeydown="handleComposerKeydown(event)"></textarea>
+          <button id="submitBtn" type="submit" class="btn btn-primary submit-btn" aria-label="Enviar consulta">
+            <span class="submit-label">Consultar</span>
+            <span class="submit-icon">➤</span>
+          </button>
         </form>
         <div class="status-note">
-          <span>Todas as consultas são auditadas por e-mail corporativo • Limite de 200 linhas por retorno</span>
-          <span>Timeout SQL: 8s • Porta 5432 isolada</span>
+          <span>Todas as consultas são auditadas por e-mail corporativo • Limite de 200 linhas</span>
+          <span class="status-note-tech">Timeout SQL: 8s • Porta 5432 isolada</span>
         </div>
       </div>
     </section>
